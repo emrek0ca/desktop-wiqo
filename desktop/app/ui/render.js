@@ -1,4 +1,4 @@
-// How a reply looks: its markdown (sections, tables, code, callouts and the `wiqo:` component blocks of DESIGN.md §7) and every card the server
+// How a reply looks: its markdown (sections, tables, code, callouts) and every card the server
 // sends (the backend's contracts/copilotWidgets.ts, the same set the iPhone draws). Everything untrusted goes in as text; the only HTML this
 // file writes is the escaped markdown below and the sandboxed frame of an inline app.
 (() => {
@@ -162,93 +162,6 @@
     return box;
   }
 
-  // `wiqo:<kind>` blocks (DESIGN.md §7); an unreadable block shows as JSON code.
-  function component(kind, json) {
-    let data;
-    try {
-      data = JSON.parse(json);
-    } catch {
-      return codeCard(json, `wiqo:${kind}`);
-    }
-    switch (kind) {
-      case "metrics": {
-        const box = el("div", "w-card metrics");
-        if (data.title) box.append(el("div", "w-title", data.title));
-        const row = el("div", "metric-row");
-        for (const item of (data.items || []).slice(0, 3)) {
-          const metric = el("div", "metric");
-          metric.append(el("div", "overline", item.label), el("div", "metric-value", item.value));
-          if (item.hint) metric.append(pill(item.hint, item.tone || "neutral"));
-          row.append(metric);
-        }
-        box.append(row);
-        return box;
-      }
-      case "compare": {
-        const row = el("div", "compare");
-        for (const plan of (data.plans || []).slice(0, 3)) {
-          const box = el("div", `w-card plan${plan.recommended ? " recommended" : ""}`);
-          if (plan.recommended) box.append(el("span", "plan-flag", "ÖNERİLEN"));
-          box.append(el("div", "w-sub", plan.name));
-          if (plan.detail) box.append(el("div", "w-sub small", plan.detail));
-          const price = el("div", "plan-price", plan.price);
-          if (plan.unit) price.append(el("span", "w-sub", ` ${plan.unit}`));
-          box.append(price);
-          const list = el("ul", "checks");
-          for (const point of (plan.points || []).slice(0, 6)) list.append(el("li", "", point));
-          box.append(list);
-          row.append(box);
-        }
-        return row;
-      }
-      case "calendar": return calendar(data.month, data.selected, data.marked || []);
-      case "list": return listCard(data.title, (data.rows || []).slice(0, 12).map((row) => ({ title: row.title, subtitle: row.subtitle, badge: row.badge, tone: row.tone })));
-      case "callout": return callout(data.text || "", data.tone);
-      case "images": {
-        const row = el("div", "image-row");
-        for (const item of (data.items || []).slice(0, 6)) {
-          if (!String(item.src || "").startsWith("https://")) continue;
-          const tile = el("button", "image-card");
-          tile.type = "button";
-          tile.onclick = () => openLink(item.src);
-          const image = el("img");
-          image.src = item.src;
-          image.alt = item.title || "";
-          image.loading = "lazy";
-          tile.append(image);
-          const caption = el("div", "image-caption");
-          if (item.label) caption.append(el("div", "overline", item.label));
-          caption.append(el("div", "", item.title || ""));
-          tile.append(caption);
-          row.append(tile);
-        }
-        return row;
-      }
-      default: return codeCard(json, `wiqo:${kind}`);
-    }
-  }
-
-  function calendar(month, selected, marked) {
-    const [year, monthIndex] = String(month || "").split("-").map(Number);
-    const first = new Date(year || new Date().getFullYear(), (monthIndex || new Date().getMonth() + 1) - 1, 1);
-    const box = el("div", "w-card calendar");
-    box.append(el("div", "w-title", first.toLocaleDateString("tr-TR", { month: "long", year: "numeric" })));
-    const grid = el("div", "cal-grid");
-    for (const name of ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pa"]) grid.append(el("div", "cal-name", name));
-    const offset = (first.getDay() + 6) % 7;
-    for (let index = 0; index < offset; index++) grid.append(el("div", "cal-day out"));
-    const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-    const key = (day) => `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    for (let day = 1; day <= days; day++) {
-      const cell = el("div", "cal-day", day);
-      if (key(day) === selected) cell.classList.add("on");
-      if (marked.includes(key(day))) cell.classList.add("marked");
-      grid.append(cell);
-    }
-    box.append(grid);
-    return box;
-  }
-
   function listCard(title, rows, options = {}) {
     const box = card(title, options.subtitle, options.icon);
     box.classList.add("list-card");
@@ -302,21 +215,11 @@
       if (fence) {
         flushParagraph();
         const body = [];
-        let closed = false;
         for (index++; index < lines.length; index++) {
-          if (/^\s*```\s*$/.test(lines[index])) {
-            closed = true;
-            break;
-          }
+          if (/^\s*```\s*$/.test(lines[index])) break;
           body.push(lines[index]);
         }
-        const language = fence[1];
-        if (language.startsWith("wiqo:")) {
-          // A component block shows only once it is complete.
-          if (closed) current.nodes.push(component(language.slice(5), body.join("\n")));
-        } else {
-          current.nodes.push(codeCard(body.join("\n"), language));
-        }
+        current.nodes.push(codeCard(body.join("\n"), fence[1]));
         continue;
       }
       const heading = line.match(/^(#{1,4})\s+(.*)$/);

@@ -170,27 +170,9 @@ button.row:hover .row-title { text-decoration: underline; }
 .table-card th, .table-card td { padding: 7px 12px; text-align: left; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
 .table-card th { background: var(--fill); font-weight: 600; }
 .table-card .w-foot { padding: 6px 12px; }
-.metric-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
-.metric { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .metric-value { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
-.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
-.plan { position: relative; }
-.plan.recommended { border-color: var(--ink); }
-.plan-flag { position: absolute; top: -9px; left: 14px; background: var(--ink); color: var(--ink-on); font-size: 10px; letter-spacing: .08em; padding: 1px 8px; border-radius: 999px; }
-.plan-price { font-size: 24px; font-weight: 600; }
 .checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .checks li::before { content: "✓"; margin-right: 8px; color: var(--success-text); }
-.calendar { max-width: 320px; }
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 12.5px; }
-.cal-name { color: var(--text3); font-size: 11px; padding: 2px 0; }
-.cal-day { padding: 5px 0; border-radius: 8px; position: relative; }
-.cal-day.on { background: var(--ink); color: var(--ink-on); }
-.cal-day.marked::after { content: ""; position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
-.image-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.image-card { position: relative; padding: 0; border-radius: 18px; overflow: hidden; aspect-ratio: 3 / 4; box-shadow: 0 8px 18px rgba(0,0,0,.12); }
-.image-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.image-caption { position: absolute; inset: auto 0 0 0; padding: 30px 12px 10px; color: #fff; text-align: left; font-weight: 600; background: linear-gradient(transparent, rgba(0,0,0,.7)); }
-.image-caption .overline { color: rgba(255,255,255,.75); }
 .weather-now { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .weather-icon { font-size: 26px; line-height: 1; }
 .weather-icon.small { font-size: 16px; width: 22px; text-align: center; }

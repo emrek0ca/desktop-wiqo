@@ -351,7 +351,8 @@
         else if (block.type === "ui") { const doc = cards.find((item) => item.id === block.docId); if (doc) { parts.text.push(window.WiqoCards.card(doc, cardAction)); drawn.add(doc.id); } }
         else if (block.type === "artifact" && files.has(block.artifactId)) { parts.text.push(R.artifactCard(files.get(block.artifactId), ctx)); drawn.add(`file:${block.artifactId}`); }
       }
-    } else if (message.text) parts.text.push(R.markdown(message.text, live));
+    } else if (message.text && (live || !cards.some((doc) => doc.textMode === "only"))) parts.text.push(R.markdown(message.text, live));
+    // A card that is the whole answer (a reminder set up, a receipt) stands for the words beside it, as on the phones.
     for (const doc of cards) if (!drawn.has(doc.id)) parts.cards.push(window.WiqoCards.card(doc, cardAction));
     const replaced = new Set((message.widgets || []).map((widget) => widget.replaces).filter(Boolean));
     // A file is drawn once: the server sends it as a file of the reply and also as a card of the same file.
