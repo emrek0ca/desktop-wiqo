@@ -396,7 +396,11 @@ fn spotlight_predicate(spec: &Spec) -> String {
                 .map(|token| {
                     // Spotlight's "d" does not take "arayüz" to "ARAYUZ" (checked on macOS 27): the plain-letter spelling is asked as well.
                     let plain = fold(token);
-                    let spellings: Vec<&str> = if plain != token.to_lowercase() { vec![token.as_str(), plain.as_str()] } else { vec![token.as_str()] };
+                    let spellings: Vec<&str> = if plain != token.to_lowercase() {
+                        vec![token.as_str(), plain.as_str()]
+                    } else {
+                        vec![token.as_str()]
+                    };
                     let each: Vec<String> = spellings
                         .iter()
                         .map(|spelling| {
@@ -470,12 +474,20 @@ fn spotlight(spec: &Spec) -> Option<Vec<Entry>> {
         .take(SPOTLIGHT_LINES)
         .filter(|line| admissible(line) && seen.insert(*line))
         .map(|line| {
-            let name = Path::new(line).file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
+            let name = Path::new(line)
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_default();
             (score(&name, line, &spec.groups), line)
         })
         .collect();
     if !spec.groups.is_empty() {
-        candidates.sort_by(|left, right| right.0.partial_cmp(&left.0).unwrap_or(std::cmp::Ordering::Equal));
+        candidates.sort_by(|left, right| {
+            right
+                .0
+                .partial_cmp(&left.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
     }
     let mut entries = Vec::new();
     for (_, line) in candidates.into_iter().take(spec.limit * 3) {

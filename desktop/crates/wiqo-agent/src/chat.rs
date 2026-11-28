@@ -843,7 +843,12 @@ impl Chat {
     pub async fn academic_start(&self) -> Result<String> {
         let token = self.token()?;
         let value = self
-            .call(reqwest::Method::POST, "academic/start", Some(json!({})), Some(&token))
+            .call(
+                reqwest::Method::POST,
+                "academic/start",
+                Some(json!({})),
+                Some(&token),
+            )
             .await?;
         value["url"]
             .as_str()

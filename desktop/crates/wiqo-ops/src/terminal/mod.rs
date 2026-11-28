@@ -30,7 +30,7 @@ pub use policy::{full_access, is_forbidden, is_read_only, redact_secrets, set_fu
 use policy::{READ_WITHOUT_GRANT_ID, SCRATCH_FOLDER};
 pub use shell::windows_powershell;
 use shell::{Control, Input, WriteScope};
-pub use step::starts_server;
+pub use step::{starts_server, UNTIL_SEEN};
 
 const FEATURES: [&str; 5] = [
     "terminal-session-v1",
@@ -180,12 +180,18 @@ fn result(
 
 /// The screen an interactive program left, as text: what it printed run through a terminal of the PTY's size (40 x 120, shell.rs open_pty).
 fn screen_text(raw: &str) -> String {
-    let (rows, columns) = (std::num::NonZeroU16::new(40).expect("rows"), std::num::NonZeroU16::new(120).expect("columns"));
+    let (rows, columns) = (
+        std::num::NonZeroU16::new(40).expect("rows"),
+        std::num::NonZeroU16::new(120).expect("columns"),
+    );
     let mut parser = vt100::Parser::new(rows, columns, 0);
     parser.process(raw.as_bytes());
     let contents = parser.screen().contents();
     let lines: Vec<&str> = contents.lines().map(str::trim_end).collect();
-    let end = lines.iter().rposition(|line| !line.is_empty()).map_or(0, |last| last + 1);
+    let end = lines
+        .iter()
+        .rposition(|line| !line.is_empty())
+        .map_or(0, |last| last + 1);
     lines[..end].join("\n")
 }
 
@@ -984,7 +990,11 @@ impl Sessions {
         let mut content = json!({ "jobId": id, "status": job.state, "output": job.output, "message": job.message, "errorCode": job.error_code });
         // An interactive program draws its screen with escape codes (cursor moves, colours, redraws): the model reads the screen as a person sees it.
         if job.control.input.is_some() {
-            if let Some(raw) = job.output.as_ref().and_then(|output| output["stdout"].as_str()) {
+            if let Some(raw) = job
+                .output
+                .as_ref()
+                .and_then(|output| output["stdout"].as_str())
+            {
                 content["screen"] = json!(screen_text(raw));
                 if let Some(output) = content["output"].as_object_mut() {
                     output.remove("stdout");

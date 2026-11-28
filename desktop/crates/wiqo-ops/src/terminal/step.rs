@@ -24,6 +24,8 @@ const LOCAL_STEP: &str = "local-step-v1";
 const GRANT_SECONDS: i64 = 30 * 60;
 /// What a `wait_job` waits at most: the step's own time limit is longer by a margin.
 const MAX_WAIT_SECONDS: u64 = 45;
+/// What a wait says when its `until` text showed while the job goes on: the agent's longer wait (several of these rounds) stops on it.
+pub const UNTIL_SEEN: &str = "Beklenen çıktı göründü; iş sürüyor.";
 /// What a `run`/`run_plan` may take: under the contract's long budget (55 s) with room for the answer.
 const MAX_RUN_SECONDS: u64 = 50;
 /// How long a command is waited for before it answers with what it printed so far and keeps running as a job.
@@ -234,13 +236,18 @@ impl TerminalStep {
                 let deadline = std::time::Instant::now() + Duration::from_secs(seconds);
                 // `until`: the wait also ends when the job prints this (a server's "Listening on", a prompt), not only when it ends. A pattern
                 // that is not a valid regular expression is looked for as plain text.
-                let until = value["until"].as_str().filter(|text| !text.trim().is_empty()).map(|text| {
-                    regex::RegexBuilder::new(text)
-                        .case_insensitive(true)
-                        .size_limit(1 << 16)
-                        .build()
-                        .unwrap_or_else(|_| regex::Regex::new(&regex::escape(text)).expect("escaped text"))
-                });
+                let until = value["until"]
+                    .as_str()
+                    .filter(|text| !text.trim().is_empty())
+                    .map(|text| {
+                        regex::RegexBuilder::new(text)
+                            .case_insensitive(true)
+                            .size_limit(1 << 16)
+                            .build()
+                            .unwrap_or_else(|_| {
+                                regex::Regex::new(&regex::escape(text)).expect("escaped text")
+                            })
+                    });
                 let mut round = 0;
                 loop {
                     let mut result = self
@@ -259,7 +266,7 @@ impl TerminalStep {
                         })
                     });
                     if seen && running {
-                        result.message = "Beklenen çıktı göründü; iş sürüyor.".into();
+                        result.message = UNTIL_SEEN.into();
                     }
                     if !running || seen || std::time::Instant::now() >= deadline {
                         return outcome(result);
@@ -330,7 +337,11 @@ impl TerminalStep {
                 let interactive = value["interactive"] == true && cfg!(unix);
                 let background = value["background"] == true;
                 let yields = action == "run" && mode == "full";
-                let action = if yields { "start_job".to_string() } else { action };
+                let action = if yields {
+                    "start_job".to_string()
+                } else {
+                    action
+                };
                 if yields {
                     request["action"] = json!("start_job");
                     request["label"] = json!(command.chars().take(80).collect::<String>());
@@ -354,7 +365,11 @@ impl TerminalStep {
                     value["yieldSeconds"]
                         .as_u64()
                         .or_else(|| value["timeoutSeconds"].as_u64())
-                        .unwrap_or(if server { SERVER_YIELD_SECONDS } else { DEFAULT_YIELD_SECONDS })
+                        .unwrap_or(if server {
+                            SERVER_YIELD_SECONDS
+                        } else {
+                            DEFAULT_YIELD_SECONDS
+                        })
                         .clamp(1, MAX_RUN_SECONDS)
                 };
                 if action == "start_job" || action == "watch" {
@@ -373,7 +388,8 @@ impl TerminalStep {
                     if folder != policy::SCRATCH_FOLDER {
                         local.last_folder = Some(folder);
                     }
-                    if let (true, Some(grant)) = (action == "start_job" || action == "watch", grant) {
+                    if let (true, Some(grant)) = (action == "start_job" || action == "watch", grant)
+                    {
                         local.by_job.insert(id.clone(), grant);
                     }
                 }
@@ -385,7 +401,11 @@ impl TerminalStep {
                             tokio::time::sleep(Duration::from_millis(250)).await;
                             round += 1;
                             result = self
-                                .ask(ctx, &format!("{id}:y{round}"), &json!({ "action": "get_job", "jobId": id, "grant": grant }))
+                                .ask(
+                                    ctx,
+                                    &format!("{id}:y{round}"),
+                                    &json!({ "action": "get_job", "jobId": id, "grant": grant }),
+                                )
                                 .await;
                         }
                     }

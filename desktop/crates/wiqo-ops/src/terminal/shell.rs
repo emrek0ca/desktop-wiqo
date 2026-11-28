@@ -297,8 +297,8 @@ pub fn run(mut command: Command, seconds: u64, control: &Control) -> Snapshot {
             break child.wait().ok();
         }
         if let Some(progress) = &control.progress {
-            let size = (stdout.lock().expect("buffer").total
-                + stderr.lock().expect("buffer").total) as usize;
+            let size = (stdout.lock().expect("buffer").total + stderr.lock().expect("buffer").total)
+                as usize;
             if size != published && last_update.elapsed() >= Duration::from_millis(500) {
                 published = size;
                 last_update = Instant::now();

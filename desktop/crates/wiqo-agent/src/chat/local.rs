@@ -33,6 +33,15 @@ const KEEP_FULL_RESULTS: usize = 8;
 /// again, uncached), keeping the newest MASK_KEEP whole. The batch brings the context back to a third of what it was; the next one comes after it has grown again.
 const MASK_AT: usize = 70_000;
 const MASK_KEEP: usize = 6;
+/// Old results are shortened in batches of this many, not one per turn. Every rewrite of an earlier message changes the request's start, and the
+/// server's model reads everything after a changed start again at full price (its prompt cache keeps only an unchanged start): shortening the one
+/// result that left the newest six on every turn re-read the whole recent tail each time. Past MASK_HARD it happens anyway.
+const MASK_BATCH: usize = 6;
+const MASK_HARD: usize = 140_000;
+/// `job wait` may wait this long (it was 45 s): a twenty-minute build cost some thirty model turns of "still running". It waits here in short rounds
+/// with no model turn in between, and returns as soon as the job ends, its `until` text shows, or the person stops.
+const JOB_WAIT_MOST: u64 = 600;
+const JOB_WAIT_ROUND: u64 = 45;
 /// A closed plan step puts the earlier steps' working away once the context passes this many characters, keeping the newest STEP_RESET_KEEP of it.
 const STEP_RESET_AT: usize = 45_000;
 const STEP_RESET_KEEP: usize = 14_000;
@@ -57,7 +66,7 @@ const FAILURES_MOST: usize = 24;
 const SESSION_DAYS: i64 = 7;
 
 /// How the loop itself works, said to the model once: what it can rely on and what is expected at the end.
-const NOTES: &str = "UZUN İŞ\n- Üç adımdan uzun işte önce plan aracıyla adımları yaz, ilerledikçe güncelle; \"bitti\" demeden her adım done ya da dropped olsun.\n- Uzun çalışmada eski sonuçlar kısaltılır, eski bölüm özetlenir: önemli bulduğunu (yol, sürüm, karar) plana ya da yanıtına yaz; lazım olanı dosyadan yeniden oku.\n- Aynı çağrı iki kez aynı hatayı verdiyse üçüncü kez deneme; hatanın nedenini araştır.\n- Bu sohbette önceki işin (dosyalar, komutlar) yukarıdaki kayıtta durur; \"devam et\" denirse oradan sürdür.\n\nYAZILIM İŞİ\n- Projede her komutta workdir olarak proje klasörünü ver. İlk dokunuşta PROJE özeti gelir (dosyalar, betikler, git durumu, kurallar, notlar); kurallarına uy.\n- Bir dosyayı değiştirmeden önce oku; FILE_CHANGED dönerse kullanıcı dosyayı sen okuduktan sonra değiştirmiştir: yeniden oku ve onun haline göre düzenle, üzerine yazma.\n- Değiştirdiğin dosyaya bağlı olanları (repo_map file) düşün; testi/derlemeyi onları da kapsayacak şekilde çalıştır.\n- Bir değişikliği geri almak gerekirse undo aracını, yazma sonucunda dönen undo_id ile kullan.\n- Telefondan gelen değişiklikler GitHub'da wiqo/ dalındadır (PROJE özetinde görünür). İstenirse git fetch ile al, önce git diff göster; birleştirmede çakışma çıkarsa kendin seçme, sor.\n- Git: kullanıcı istemedikçe commit, push, reset, dal silme yapma. Commit istenirse önce git status/diff ile neyi kaydettiğini gör.\n- Hata mesajı, paket belgesi, sürüm gibi bilmediğin şeyi web aracıyla ara ya da sayfayı oku; tahmin etme.\n\nGERÇEK UYGULAMA\n- Kapsamlı bir yazılım isteğinde (backend, veritabanı, giriş, dış API) koda başlamadan: bilmediğin ya da sürümü önemli olan her şeyi (kütüphane, API, kurulum) web ile resmî belgesinden doğrula, sonra plan aracıyla adımları ve her adımın nasıl doğrulanacağını (hangi test/komut/istek) yaz. Basit işte araştırma ve uzun plan yapma.\n- Kullanıcının açıkça yazdığı kısıt her zaman kazanır (\"değer tarayıcıda kalıcı olsun\" = localStorage, \"tek dosya\", \"backend yok\"): onu değiştirme, istenmeyen altyapı ya da özellik önerme. Sahte buton ya da koda gömülü sahte veri teslim etme. Backend ve veritabanı yalnız istek paylaşılan/sunucu verisi, hesap, birden çok kullanıcı ya da bir API gerektiriyorsa kurulur; ön yüz/statik uygulamada (sayaç, oyun, hesap makinesi, tanıtım sitesi) backend ekleme.\n- Bu bilgisayarda olanı kullan (shell ile which/psql --version/docker --version bak); PostgreSQL yoksa kullanıcıya sor ya da projeye uygun yerel bir seçenek öner, kurulmuş gibi davranma.\n- Gizli değerleri (API anahtarı, veritabanı şifresi) koda yazma: .env dosyası (gitignore'da) ve .env.example kullan. Kullanıcının eklediği API'ler için api aracını kullan; anahtarı sohbette isteme.\n- API/backend yazdıysan başlat (arka plan işi), uç noktalarını curl ile gerçekten çağır: başarılı isteklerin yanında bozuk JSON, eksik/boş alan ve olmayan id de dene, 4xx dönmeli, sunucu çökmemeli. Ön yüz/statik uygulamada bitti ölçütü: derleme geçer, geliştirme sunucusu istenen adreste 200 döner, sayfa içeriği doğru (curl ile gövdeyi gör); 4xx denemesi gerekmez. Betik yazdıysan örnek girdiyle çalıştır ve çıktıya bak. \"Ran 0 tests\" doğrulama değildir. Testleri çalıştır. Yanıtında ne yapıldı, ne doğrulandı, ne doğrulanamadı ayrı ayrı yazılır; doğrulanmamış şeye çalışıyor deme.\n- Geliştirme sunucusu: başlatmadan önce bu çalışmada açtığın var mı bak (job status); varsa onu kullan, port meşgulse eskisini job cancel ile kapat; her başlatışta yeni port açma (aynı klasörde ikinci başlatma reddedilir). İş bitince başlattığın sunucu kapatılır; kullanıcı \"çalıştır/adresini söyle\" dediyse açık kalır ve yanıtın sonunda bunu söylenir.\n- Arayüz ya da sayfa yaptıysan browser_check ile aç ve kullan (ekran araçlarıyla görsel doğrulama yalnız bununla yetmediğinde).\n- Projede sonradan işe yarayacak şeyi (çalıştırma/test komutu, önemli yol, karar) project_notes ile projenin notuna yaz; bir sonraki işte PROJE özetinde gelir.\n- sudo yönetici şifresi ister ve Wiqo şifre giremez; sudo'suz yol seç (brew, kullanıcı klasörüne kurulum) ya da komutu kullanıcıya ver.";
+const NOTES: &str = "UZUN İŞ\n- Üç adımdan uzun işte önce plan aracıyla adımları yaz, ilerledikçe güncelle; \"bitti\" demeden her adım done ya da dropped olsun.\n- Uzun çalışmada eski sonuçlar kısaltılır, eski bölüm özetlenir: önemli bulduğunu (yol, sürüm, karar) plana ya da yanıtına yaz; lazım olanı dosyadan yeniden oku.\n- Aynı çağrı iki kez aynı hatayı verdiyse üçüncü kez deneme; hatanın nedenini araştır.\n- Uzun süren komutu (derleme, kurulum, indirme, test paketi) background ile başlat, sonra tek bir job wait ile bekle: wait_seconds 300-600, hazır olduğunu gösteren bir satır varsa until. Arada status ile yoklama yapma; her yoklama bir model turu harcar, wait ise iş bitince kendiliğinden döner.\n- Bu sohbette önceki işin (dosyalar, komutlar) yukarıdaki kayıtta durur; \"devam et\" denirse oradan sürdür.\n\nYAZILIM İŞİ\n- Projede her komutta workdir olarak proje klasörünü ver. İlk dokunuşta PROJE özeti gelir (dosyalar, betikler, git durumu, kurallar, notlar); kurallarına uy.\n- Bir dosyayı değiştirmeden önce oku; FILE_CHANGED dönerse kullanıcı dosyayı sen okuduktan sonra değiştirmiştir: yeniden oku ve onun haline göre düzenle, üzerine yazma.\n- Değiştirdiğin dosyaya bağlı olanları (repo_map file) düşün; testi/derlemeyi onları da kapsayacak şekilde çalıştır.\n- Bir değişikliği geri almak gerekirse undo aracını, yazma sonucunda dönen undo_id ile kullan.\n- Telefondan gelen değişiklikler GitHub'da wiqo/ dalındadır (PROJE özetinde görünür). İstenirse git fetch ile al, önce git diff göster; birleştirmede çakışma çıkarsa kendin seçme, sor.\n- Git: kullanıcı istemedikçe commit, push, reset, dal silme yapma. Commit istenirse önce git status/diff ile neyi kaydettiğini gör.\n- Hata mesajı, paket belgesi, sürüm gibi bilmediğin şeyi web aracıyla ara ya da sayfayı oku; tahmin etme.\n\nGERÇEK UYGULAMA\n- Kapsamlı bir yazılım isteğinde (backend, veritabanı, giriş, dış API) koda başlamadan: bilmediğin ya da sürümü önemli olan her şeyi (kütüphane, API, kurulum) web ile resmî belgesinden doğrula, sonra plan aracıyla adımları ve her adımın nasıl doğrulanacağını (hangi test/komut/istek) yaz. Basit işte araştırma ve uzun plan yapma.\n- Kullanıcının açıkça yazdığı kısıt her zaman kazanır (\"değer tarayıcıda kalıcı olsun\" = localStorage, \"tek dosya\", \"backend yok\"): onu değiştirme, istenmeyen altyapı ya da özellik önerme. Sahte buton ya da koda gömülü sahte veri teslim etme. Backend ve veritabanı yalnız istek paylaşılan/sunucu verisi, hesap, birden çok kullanıcı ya da bir API gerektiriyorsa kurulur; ön yüz/statik uygulamada (sayaç, oyun, hesap makinesi, tanıtım sitesi) backend ekleme.\n- Bu bilgisayarda olanı kullan (shell ile which/psql --version/docker --version bak); PostgreSQL yoksa kullanıcıya sor ya da projeye uygun yerel bir seçenek öner, kurulmuş gibi davranma.\n- Gizli değerleri (API anahtarı, veritabanı şifresi) koda yazma: .env dosyası (gitignore'da) ve .env.example kullan. Kullanıcının eklediği API'ler için api aracını kullan; anahtarı sohbette isteme.\n- API/backend yazdıysan başlat (arka plan işi), uç noktalarını curl ile gerçekten çağır: başarılı isteklerin yanında bozuk JSON, eksik/boş alan ve olmayan id de dene, 4xx dönmeli, sunucu çökmemeli. Ön yüz/statik uygulamada bitti ölçütü: derleme geçer, geliştirme sunucusu istenen adreste 200 döner, sayfa içeriği doğru (curl ile gövdeyi gör); 4xx denemesi gerekmez. Betik yazdıysan örnek girdiyle çalıştır ve çıktıya bak. \"Ran 0 tests\" doğrulama değildir. Testleri çalıştır. Yanıtında ne yapıldı, ne doğrulandı, ne doğrulanamadı ayrı ayrı yazılır; doğrulanmamış şeye çalışıyor deme.\n- Geliştirme sunucusu: başlatmadan önce bu çalışmada açtığın var mı bak (job status); varsa onu kullan, port meşgulse eskisini job cancel ile kapat; her başlatışta yeni port açma (aynı klasörde ikinci başlatma reddedilir). İş bitince başlattığın sunucu kapatılır; kullanıcı \"çalıştır/adresini söyle\" dediyse açık kalır ve yanıtın sonunda bunu söylenir.\n- Arayüz ya da sayfa yaptıysan browser_check ile aç ve kullan (ekran araçlarıyla görsel doğrulama yalnız bununla yetmediğinde).\n- Projede sonradan işe yarayacak şeyi (çalıştırma/test komutu, önemli yol, karar) project_notes ile projenin notuna yaz; bir sonraki işte PROJE özetinde gelir.\n- sudo yönetici şifresi ister ve Wiqo şifre giremez; sudo'suz yol seç (brew, kullanıcı klasörüne kurulum) ya da komutu kullanıcıya ver.";
 
 /// Said only when this computer's tools beyond the terminal are on offer.
 const PC_NOTES: &str = "EKRAN VE SİSTEM ARAÇLARI (dosya, komut, kurulum, kod, sistem durumu, çalışan uygulamalar, sekmeler terminalle; daha hızlı ve kesin)\n- computer_interface: yalnız ekranda görüp tıklamak/yazmak gereken işler; önce observe, sonra ref'lerle çalış.\n- computer_files: terminalin yapamadığı dosya işleri (send_to_phone, Word/Excel/PDF oku ve yaz, PDF'e çevir, çöpten geri al). Dosya bulmak, listelemek, taşımak, silmek için bu değil, shell.\n- computer_system: ses, parlaklık, medya, kilit/uyku, karanlık mod, pencere dizme, ekranda ne var (context), ekran görüntüsü (telefona kendiliğinden gitmez: saveTo ile kaydet, sonra send_to_phone).\n- Biri reddederse nedenini oku; terminalle yapabiliyorsan öyle yap.";
@@ -75,14 +84,14 @@ fn tools() -> Value {
                 "interactive": { "type": "boolean", "description": "Etkileşimli program (soru soran kurulum, REPL, ssh, top): sanal terminalde başlar; ekranı job status ile oku, job input/keys ile yanıt ver" },
                 "notify": { "type": "boolean", "description": "Uzun iş bitince kullanıcının telefonuna bildirim gitsin (background ile; kullanıcı beklemeyecekse)" }
             }, "required": ["command"] } } },
-        { "type": "function", "function": { "name": "job", "description": "Arka plan işleri: wait (bitene, until metni görünene ya da süre dolana kadar bekle; yalnız yeni çıktıyı verir), status (durum ve yeni çıktı; etkileşimli işte ekranın son hali), input (metin yaz; Enter için sonuna \\n koy), keys (özel tuşlar: enter, tab, esc, up, down, left, right, backspace, ctrl-c, ctrl-d), cancel (durdur), list (bu çalışmadaki işler).",
+        { "type": "function", "function": { "name": "job", "description": "Arka plan işleri: wait (bitene, until metni görünene ya da süre dolana kadar bekle, en çok 10 dk; yalnız yeni çıktıyı verir. Uzun işi tek wait ile bekle, art arda status sorma), status (durum ve yeni çıktı; etkileşimli işte ekranın son hali), input (metin yaz; Enter için sonuna \\n koy), keys (özel tuşlar: enter, tab, esc, up, down, left, right, backspace, ctrl-c, ctrl-d), cancel (durdur), list (bu çalışmadaki işler).",
             "parameters": { "type": "object", "properties": {
                 "action": { "type": "string", "enum": ["wait", "status", "input", "keys", "cancel", "list"] },
                 "job_id": { "type": "string" },
                 "text": { "type": "string" },
                 "keys": { "type": "array", "items": { "type": "string" } },
                 "until": { "type": "string", "description": "wait: çıktıda bu metin (ya da düzenli ifade) görünce dön, ör. Listening on|ready" },
-                "wait_seconds": { "type": "integer", "description": "5-45 arası" }
+                "wait_seconds": { "type": "integer", "description": "5-600 (varsayılan 60). Uzun derleme, kurulum, indirme ya da test için 300-600 ver: iş biterse ya da until görünürse hemen döner; beklerken model turu harcanmaz" }
             }, "required": ["action"] } } },
         { "type": "function", "function": { "name": "read_file", "description": "Bir metin dosyasını okur (isteğe bağlı satır aralığı).",
             "parameters": { "type": "object", "properties": {
@@ -151,6 +160,14 @@ fn tools() -> Value {
     ])
 }
 
+/// How long a `job wait` call asked to wait, within its bounds (60 s when it did not say).
+fn job_wait_seconds(args: &Value) -> u64 {
+    args["wait_seconds"]
+        .as_u64()
+        .unwrap_or(60)
+        .clamp(5, JOB_WAIT_MOST)
+}
+
 /// The note a rejected tool call leaves for the model; it is taken out again once a call goes through.
 const MALFORMED_NOTE: &str = "Son araç çağrın sağlayıcı tarafından reddedildi ve çalıştırılmadı.";
 
@@ -203,10 +220,15 @@ fn environment() -> String {
         "Sorarak modu: değiştiren her komut ve dosya yazımı kullanıcıya sorulur; reddedilirse başka yol öner."
     };
     format!(
-        "ORTAM\n- İşletim sistemi: {os}\n- Ev klasörü: ~\n- Şimdi: {}\n- {access}\n- Komut satırı araçları: {}\n\n{NOTES}",
-        chrono::Local::now().format("%Y-%m-%d %H:%M"),
+        "ORTAM\n- İşletim sistemi: {os}\n- Ev klasörü: ~\n- {access}\n- Komut satırı araçları: {}\n\n{NOTES}",
         tool_inventory()
     )
+}
+
+/// The clock, said last in the run's instructions: in the middle it made every run's start differ from the one before, and the long notes after it
+/// were read at full price each time instead of from the server's prompt cache.
+fn clock_line() -> String {
+    format!("Şimdi: {}", chrono::Local::now().format("%Y-%m-%d %H:%M"))
 }
 
 fn text_of(value: &Value) -> String {
@@ -235,6 +257,29 @@ fn weight(messages: &[Value]) -> usize {
         .iter()
         .map(|message| message.to_string().len())
         .sum()
+}
+
+/// What an old result says once it has been shortened: it is never shortened again (an error summary grew by this suffix on every pass and
+/// changed the request's start each turn).
+const SHORTENED: &str = "(eski sonuç kısaltıldı)";
+const SHORTENED_ERROR: &str = "(eski sonuç, geri kalanı kısaltıldı)";
+
+fn shortenable(content: &str) -> bool {
+    content.len() > 700 && !content.ends_with(SHORTENED) && !content.ends_with(SHORTENED_ERROR)
+}
+
+/// A call that `lighten_call` would still make lighter: long arguments with a long text in them.
+fn heavy_call(call: &Value) -> bool {
+    call["function"]["arguments"].as_str().is_some_and(|raw| {
+        raw.len() >= 1_200
+            && serde_json::from_str::<Value>(raw)
+                .ok()
+                .and_then(|args| args.as_object().cloned())
+                .is_some_and(|args| {
+                    args.values()
+                        .any(|value| value.as_str().is_some_and(|text| text.len() > 400))
+                })
+    })
 }
 
 /// An old tool call keeps what it was (which file, which command) and drops what it carried (a whole file's content).
@@ -271,23 +316,46 @@ fn shorten_old(messages: &mut [Value], keep: usize) {
     for message in &mut messages[..boundary] {
         if message["role"] == "tool" {
             let content = text_of(&message["content"]);
-            if content.len() > 700 {
+            if shortenable(&content) {
                 // What a failed build said (its error summary) is what the work is about: it stays whole while the rest of an old result goes.
                 let kept = content
                     .strip_prefix("HATA ÖZETİ")
                     .map(|rest| rest.split("\n\n").next().unwrap_or(""));
                 message["content"] = match kept {
                     Some(digest) => json!(format!(
-                        "HATA ÖZETİ{} (eski sonuç, geri kalanı kısaltıldı)",
+                        "HATA ÖZETİ{} {SHORTENED_ERROR}",
                         digest.chars().take(1_400).collect::<String>()
                     )),
-                    None => json!(format!("{} (eski sonuç kısaltıldı)", clip(&content, 500))),
+                    None => json!(format!("{} {SHORTENED}", clip(&content, 500))),
                 };
             }
         } else if let Some(calls) = message.get_mut("tool_calls").and_then(Value::as_array_mut) {
             calls.iter_mut().for_each(lighten_call);
         }
     }
+}
+
+/// Messages before the last `keep` tool results that shortening would still make lighter: a long result, or a call carrying a long argument.
+fn heavy_before_tail(messages: &[Value], keep: usize) -> usize {
+    let tools: Vec<usize> = messages
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| message["role"] == "tool")
+        .map(|(index, _)| index)
+        .collect();
+    let boundary = tools
+        .get(tools.len().saturating_sub(keep))
+        .copied()
+        .unwrap_or(messages.len());
+    messages[..boundary]
+        .iter()
+        .filter(|message| {
+            (message["role"] == "tool" && shortenable(&text_of(&message["content"])))
+                || message["tool_calls"]
+                    .as_array()
+                    .is_some_and(|calls| calls.iter().any(heavy_call))
+        })
+        .count()
 }
 
 /// A file read again, or changed after it was read, makes the earlier reads of it dead weight: their text is replaced by a line that says where the newer one is.
@@ -617,7 +685,10 @@ fn written_after(text: &str, seen: u64, total: u64) -> String {
 
 /// A step's data as the model reads it: the terminal's own fields, each long text cut to its start and end. A job's process output is lifted to the
 /// top, and with `seen` (bytes of each stream already shown, by job id) a later read of the same job shows only what it printed since.
-fn shown_output(data: &Value, seen: Option<&mut std::collections::HashMap<String, (u64, u64)>>) -> String {
+fn shown_output(
+    data: &Value,
+    seen: Option<&mut std::collections::HashMap<String, (u64, u64)>>,
+) -> String {
     let mut value = match data["kind"].as_str() {
         Some("terminalResult") | Some("processOutput") => data["value"].clone(),
         Some("terminalJob") => {
@@ -638,8 +709,10 @@ fn shown_output(data: &Value, seen: Option<&mut std::collections::HashMap<String
         let totals = (value["stdoutBytes"].as_u64(), value["stderrBytes"].as_u64());
         if let (Some(out_total), Some(err_total)) = totals {
             if let Some(&(out_seen, err_seen)) = seen.get(&job) {
-                let stdout = written_after(value["stdout"].as_str().unwrap_or(""), out_seen, out_total);
-                let stderr = written_after(value["stderr"].as_str().unwrap_or(""), err_seen, err_total);
+                let stdout =
+                    written_after(value["stdout"].as_str().unwrap_or(""), out_seen, out_total);
+                let stderr =
+                    written_after(value["stderr"].as_str().unwrap_or(""), err_seen, err_total);
                 value["stdout"] = json!(stdout);
                 value["stderr"] = json!(stderr);
                 value["shownBefore"] = json!(format!("Bu işin ilk {} bayt çıktısı önceki okumada gösterildi; burada yalnız sonrası var.", out_seen + err_seen));
@@ -864,13 +937,19 @@ fn model_receipt(outcome: &ToolOutcome) -> String {
     });
     if !outcome.ok {
         shown["message"] = json!("Başarısız oldu; hatanın son satırları aşağıda. Başarılı çıktılar bu bilgisayarda kalır.");
-        if let Some(error) = receipt["error"].as_str().filter(|text| !text.trim().is_empty()) {
+        if let Some(error) = receipt["error"]
+            .as_str()
+            .filter(|text| !text.trim().is_empty())
+        {
             shown["error"] = json!(wiqo_ops::redact_secrets(&clip(error, 600)));
         }
         if let Some(tail) = failure_tail(&receipt) {
             shown["errorTail"] = json!(tail);
         }
-        if let Some(exit) = shown["exitCode"].as_i64().or_else(|| failure_exit_code(&receipt)) {
+        if let Some(exit) = shown["exitCode"]
+            .as_i64()
+            .or_else(|| failure_exit_code(&receipt))
+        {
             shown["exitCode"] = json!(exit);
         }
         if let Some(hint) = failure_hint(&receipt) {
@@ -895,18 +974,30 @@ fn printed_value(receipt: &Value) -> Value {
 
 fn failure_exit_code(receipt: &Value) -> Option<i64> {
     let printed = printed_value(receipt);
-    printed["exitCode"].as_i64().or_else(|| printed["output"]["exitCode"].as_i64())
+    printed["exitCode"]
+        .as_i64()
+        .or_else(|| printed["output"]["exitCode"].as_i64())
 }
 
 /// The last 15 lines (at most 1,500 characters) of what a failed command wrote, stderr first, secrets removed.
 fn failure_tail(receipt: &Value) -> Option<String> {
     let printed = printed_value(receipt);
-    let text = [&printed["stderr"], &printed["output"]["stderr"], &printed["stdout"], &printed["output"]["stdout"]]
-        .into_iter()
-        .filter_map(Value::as_str)
-        .find(|text| !text.trim().is_empty())
-        .map(str::to_string)
-        .or_else(|| printed.as_str().filter(|text| !text.trim().is_empty()).map(str::to_string))?;
+    let text = [
+        &printed["stderr"],
+        &printed["output"]["stderr"],
+        &printed["stdout"],
+        &printed["output"]["stdout"],
+    ]
+    .into_iter()
+    .filter_map(Value::as_str)
+    .find(|text| !text.trim().is_empty())
+    .map(str::to_string)
+    .or_else(|| {
+        printed
+            .as_str()
+            .filter(|text| !text.trim().is_empty())
+            .map(str::to_string)
+    })?;
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let tail = lines[lines.len().saturating_sub(15)..].join("\n");
     let chars: Vec<char> = tail.chars().collect();
@@ -920,21 +1011,35 @@ fn failure_hint(receipt: &Value) -> Option<&'static str> {
     let text = format!(
         "{} {} {}",
         receipt["error"].as_str().unwrap_or(""),
-        printed["stderr"].as_str().or(printed["output"]["stderr"].as_str()).unwrap_or(""),
+        printed["stderr"]
+            .as_str()
+            .or(printed["output"]["stderr"].as_str())
+            .unwrap_or(""),
         printed.as_str().unwrap_or("")
     )
     .to_lowercase();
     let exit = failure_exit_code(receipt);
-    if text.contains("-1743") || text.contains("not authorized to send apple events") || text.contains("not allowed to send apple events") {
+    if text.contains("-1743")
+        || text.contains("not authorized to send apple events")
+        || text.contains("not allowed to send apple events")
+    {
         return Some("macOS otomasyon izni yok (Sistem Ayarları › Gizlilik ve Güvenlik › Otomasyon › Wiqo). İzin gerektirmeyen bir yol dene (ör. açık uygulamalar için lsappinfo ya da pc aracı); olmazsa kullanıcıya bu izni nereden vereceğini söyle.");
     }
-    if text.contains("operation not permitted") && (text.contains("/library/") || text.contains("desktop") || text.contains("documents")) {
+    if text.contains("operation not permitted")
+        && (text.contains("/library/") || text.contains("desktop") || text.contains("documents"))
+    {
         return Some("macOS bu klasöre erişime izin vermiyor (Tam Disk Erişimi ya da Dosyalar ve Klasörler izni). Başka bir yol dene ya da kullanıcıya izni nereden vereceğini söyle.");
     }
-    if exit == Some(127) || text.contains("command not found") || text.contains("is not recognized as") {
+    if exit == Some(127)
+        || text.contains("command not found")
+        || text.contains("is not recognized as")
+    {
         return Some("Komut bu bilgisayarda yok ya da PATH'te değil: which/where ile bak; gerekiyorsa brew/npm/pip ile kur ya da başka bir araç kullan.");
     }
-    if text.contains("no such file or directory") || text.contains("cannot find path") || text.contains("does not exist") {
+    if text.contains("no such file or directory")
+        || text.contains("cannot find path")
+        || text.contains("does not exist")
+    {
         return Some("Yol bulunamadı: önce ls/find/mdfind (ya da dosya arama aracı) ile doğru yolu bul; boşluk içeren yolları tırnakla.");
     }
     if text.contains("permission denied") || exit == Some(126) {
@@ -943,7 +1048,10 @@ fn failure_hint(receipt: &Value) -> Option<&'static str> {
     if text.contains("address already in use") || text.contains("eaddrinuse") {
         return Some("Port kullanımda: lsof -nP -iTCP:<port> -sTCP:LISTEN ile hangi sürecin tuttuğuna bak; kendi işinse job cancel ile kapat, değilse başka port seç.");
     }
-    if text.contains("unexpected eof") || text.contains("unmatched") || text.contains("parse error") && text.contains("zsh") {
+    if text.contains("unexpected eof")
+        || text.contains("unmatched")
+        || text.contains("parse error") && text.contains("zsh")
+    {
         return Some("Kabuk tırnaklama hatası: içteki tırnakları kaçır ya da komutu heredoc/betik dosyasıyla çalıştır.");
     }
     if text.contains("timed out") || text.contains("timeout") {
@@ -2750,7 +2858,11 @@ impl Chat {
             uncertain: false,
             read_only,
             // Asked once on this computer and kept (Ayarlar › Model paylaşımı); a run started from someone else's Mission still never shares.
-            model_sharing: engine.settings().snapshot().model_sharing.filter(|_| !untrusted),
+            model_sharing: engine
+                .settings()
+                .snapshot()
+                .model_sharing
+                .filter(|_| !untrusted),
         };
         work.ledger.expect_from(goal);
         for pin in super::memory::constraints_of(text) {
@@ -2758,7 +2870,7 @@ impl Chat {
                 work.pins.push(pin);
             }
         }
-        work.messages.push(json!({ "role": "system", "content": format!("{}\n\n{}{notes}\n\n{PRIVATE_NOTE}", handoff.instructions, environment()) }));
+        work.messages.push(json!({ "role": "system", "content": format!("{}\n\n{}{notes}\n\n{PRIVATE_NOTE}\n\n{}", handoff.instructions, environment(), clock_line()) }));
         if let Some(saved) = prior.filter(|_| resumes) {
             // Old output and summaries had the earlier run's permission, if any.
             work.messages.extend(
@@ -3611,7 +3723,9 @@ impl Chat {
                     work.model_sharing = Some(shared);
                     // An unanswered card (it expired, or the run was stopped) is not a choice: the next run asks again.
                     if !matches!(decision, Decision::TimedOut) {
-                        let _ = engine.settings().update(|data| data.model_sharing = Some(shared));
+                        let _ = engine
+                            .settings()
+                            .update(|data| data.model_sharing = Some(shared));
                     }
                 }
                 let model_output = if private && work.model_sharing != Some(true) {
@@ -4043,7 +4157,11 @@ impl Chat {
         say: &impl Fn(Value),
     ) {
         // First the cheap, exact thing: dead reads out, old results shortened (the error summaries stay), in one batch. A model's summary is the last resort.
-        if weight(&work.messages) > MASK_AT {
+        // The batch waits until MASK_BATCH long results have left the newest MASK_KEEP, so the request's start stays the same for several turns.
+        if weight(&work.messages) > MASK_AT
+            && (heavy_before_tail(&work.messages, MASK_KEEP) >= MASK_BATCH
+                || weight(&work.messages) > MASK_HARD)
+        {
             let before = weight(&work.messages);
             let dead = dedupe_reads(&mut work.messages);
             shorten_old(&mut work.messages, MASK_KEEP);
@@ -4721,7 +4839,7 @@ impl Chat {
                 }
                 let value = match args["action"].as_str().unwrap_or("") {
                     "wait" => {
-                        let mut wait = json!({ "action": "wait_job", "jobId": job, "waitSeconds": args["wait_seconds"].as_u64().unwrap_or(45).clamp(5, 45) });
+                        let mut wait = json!({ "action": "wait_job", "jobId": job, "waitSeconds": job_wait_seconds(args).min(JOB_WAIT_ROUND) });
                         if let Some(until) = args["until"].as_str().filter(|text| !text.trim().is_empty()) {
                             wait["until"] = json!(until.chars().take(200).collect::<String>());
                         }
@@ -4885,9 +5003,33 @@ impl Chat {
             }
         }
         let step = json!({ "id": step_uuid.to_string(), "type": "terminal", "summary": label(name, args), "payload": { "kind": "terminal", "value": value } });
-        let Some((result, data)) = run_stoppable(engine, &step, false, false, stop).await else {
+        let waited_from = Instant::now();
+        let Some((mut result, mut data)) = run_stoppable(engine, &step, false, false, stop).await
+        else {
             return refused("Kullanıcı durdurdu; adımın sonucu beklenmedi.");
         };
+        // A wait longer than one round goes on here, round after round, with no model turn in between (JOB_WAIT_MOST). Only the last round's
+        // answer reaches the model: what the job printed meanwhile is in it, counted from what the model last read.
+        if name == "job" && args["action"] == "wait" {
+            let asked = job_wait_seconds(args);
+            loop {
+                let running = data.as_ref().is_some_and(|data| {
+                    data["kind"] == "terminalJob" && data["value"]["status"] == "running"
+                });
+                let seen = result["message"].as_str() == Some(wiqo_ops::terminal::UNTIL_SEEN);
+                let left = asked.saturating_sub(waited_from.elapsed().as_secs());
+                if !running || seen || left < 5 || stop.is_asked() {
+                    break;
+                }
+                let mut again = step.clone();
+                again["id"] = json!(Uuid::new_v4().to_string());
+                again["payload"]["value"]["waitSeconds"] = json!(left.min(JOB_WAIT_ROUND));
+                match run_stoppable(engine, &again, false, false, stop).await {
+                    Some(next) => (result, data) = next,
+                    None => break,
+                }
+            }
+        }
         let ok = result["status"] == "completed";
         if ok {
             reach.note(name, args, changes);
@@ -4933,7 +5075,11 @@ impl Chat {
                     let status = value["status"].as_str().unwrap_or("unknown").to_string();
                     match reach.jobs.iter_mut().find(|(known, _, _)| known == id) {
                         Some(entry) => entry.2 = status,
-                        None => reach.jobs.push((id.to_string(), label(name, args).chars().take(120).collect(), status)),
+                        None => reach.jobs.push((
+                            id.to_string(),
+                            label(name, args).chars().take(120).collect(),
+                            status,
+                        )),
                     }
                 }
             }
