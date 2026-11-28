@@ -1808,6 +1808,8 @@ pub struct ProjectTemplate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fields: Option<Vec<ProjectTemplateField>>,
 }
 

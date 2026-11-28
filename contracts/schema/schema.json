@@ -3637,6 +3637,10 @@
           "description": "The template's first screen as a picture: a path under the API ('code-sync/templates/<id>/preview'), asked with the person's token.",
           "type": "string"
         },
+        "stack": {
+          "description": "A full-stack or mobile template that runs in the project's cloud workspace (expo, next, vite, node, fastapi); absent for a page the phone previews itself.",
+          "type": "string"
+        },
         "fields": {
           "description": "The sample values the person may replace with their own (name, phone, address).",
           "type": "array",
