@@ -142,5 +142,25 @@
   {
     "file": "schema/examples/discover_unlink.json",
     "type": "DiscoverMissionWrite"
+  },
+  {
+    "file": "schema/examples/ask_set.json",
+    "type": "AskSet"
+  },
+  {
+    "file": "schema/examples/ask_answered.json",
+    "type": "AskSet"
+  },
+  {
+    "file": "schema/examples/ask_reply.json",
+    "type": "AskReply"
+  },
+  {
+    "file": "schema/examples/approval_backend.json",
+    "type": "Approval"
+  },
+  {
+    "file": "schema/examples/approval_pc.json",
+    "type": "Approval"
   }
 ]

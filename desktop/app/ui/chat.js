@@ -149,6 +149,8 @@
           artifacts: previous?.syncActive ? previous.artifacts : item.artifacts || [],
           cards: previous?.syncActive ? previous.cards || [] : item.cards || [],
           blocks: previous?.syncActive ? previous.blocks || [] : item.blocks || [],
+          // The server holds where the questions stand (answered on another device, no longer waited for).
+          ask: previous?.syncActive ? previous.ask : readAsk(item.ask) || previous?.ask,
         };
       });
       for (const message of transient) {
@@ -277,6 +279,91 @@
   // What a tap on a card does (the same actions the phones run): `send` and `event` are a new turn, the rest happen here.
   // A card answered once (`once`, or a form/choice sent) takes no second answer: the same rule as iOS handleCardAction and Android cardAction.
   const settledCards = new Set();
+  // ----- questions Wiqo asks (the shared AskSet, the same iOS and Android draw) -----
+
+  /** A question set from the server when it has the fields every app relies on; anything else is left out and never fails the answer it came with. */
+  function readAsk(value) {
+    if (!value || typeof value.id !== "string" || !Array.isArray(value.questions) || !value.questions.length) return undefined;
+    if (!["open", "answered", "expired"].includes(value.state)) return undefined;
+    const fine = value.questions.every((q) => q && typeof q.id === "string" && typeof q.question === "string" && Array.isArray(q.options)
+      && q.options.every((option) => typeof option?.label === "string"));
+    return fine ? value : undefined;
+  }
+
+  /** The answers in words, as the server says them (schema/asks.ts answerText): one question reads as its answer alone, several as "soru → cevap". */
+  function askWords(set, answers) {
+    const said = (answer) => answer ? [...answer.selected, ...(answer.other ? [answer.other] : [])].filter(Boolean).join(", ") : "";
+    if (set.questions.length === 1) return said(answers.find((answer) => answer.questionId === set.questions[0].id));
+    return set.questions.map((q) => `${q.question} → ${said(answers.find((answer) => answer.questionId === q.id)) || "(cevapsız)"}`).join("\n");
+  }
+
+  /** One card for every question: options to tap (one, or several), the person's own words where allowed, "Gönder" once each has an answer. */
+  function askCard(message, latest) {
+    const ask = message.ask;
+    const settledAsk = ask.state !== "open" || !latest || turn !== null;
+    const chosen = {};
+    const other = {};
+    const card = R.el("div", "ask-card");
+    const answers = () => ask.questions.map((q) => {
+      const words = (other[q.id] || "").trim();
+      return { questionId: q.id, selected: chosen[q.id] || [], ...(q.allowOther && words ? { other: words } : {}) };
+    });
+    const complete = () => answers().every((answer) => answer.selected.length || answer.other);
+    let sendButton = null;
+    const refresh = () => { if (sendButton) sendButton.disabled = !complete(); };
+    for (const q of ask.questions) {
+      const given = (ask.answers || []).find((answer) => answer.questionId === q.id);
+      const box = R.el("div", "ask-question");
+      if (q.header) box.append(R.el("div", "ask-header", q.header.toLocaleUpperCase("tr")));
+      if (ask.questions.length > 1 || (message.text || "").trim() !== q.question.trim()) box.append(R.el("div", "ask-text", q.question));
+      if (q.multiSelect && q.options.length && !settledAsk) box.append(R.el("div", "muted small", "Birden çok seçebilirsin"));
+      const optionNodes = [];
+      for (const option of q.options) {
+        const node = R.el("button", "ask-option");
+        node.type = "button";
+        node.setAttribute("role", q.multiSelect ? "checkbox" : "radio");
+        node.append(R.el("span", "ask-label", option.label));
+        if (option.description) node.append(R.el("span", "ask-option-detail muted small", option.description));
+        const picked = () => settledAsk ? Boolean(given?.selected.includes(option.label)) : (chosen[q.id] || []).includes(option.label);
+        const paint = () => { node.classList.toggle("on", picked()); node.setAttribute("aria-checked", String(picked())); };
+        node.disabled = settledAsk;
+        node.onclick = () => {
+          const list = chosen[q.id] || [];
+          chosen[q.id] = q.multiSelect ? (list.includes(option.label) ? list.filter((item) => item !== option.label) : [...list, option.label])
+            : (list.length === 1 && list[0] === option.label ? [] : [option.label]);
+          for (const paintOne of optionNodes) paintOne();
+          refresh();
+        };
+        paint();
+        optionNodes.push(paint);
+        box.append(node);
+      }
+      if (settledAsk) {
+        if (given?.other) box.append(R.el("div", "ask-other-given", given.other));
+      } else if (q.allowOther) {
+        const input = R.el("textarea", "ask-input");
+        input.rows = 1;
+        input.placeholder = q.options.length ? "Ya da kendi cevabını yaz" : "Cevabını yaz";
+        input.oninput = () => { other[q.id] = input.value; refresh(); };
+        box.append(input);
+      }
+      card.append(box);
+    }
+    if (!settledAsk) {
+      sendButton = R.button("Gönder", "primary", () => {
+        if (turn !== null || message.ask.state !== "open") return;
+        const given = answers();
+        const reply = { askId: ask.id, answers: given };
+        // The card shows the answers at once; they go as the next message in words with the AskReply the server checks.
+        message.ask = { ...ask, state: "answered", answers: given };
+        send(askWords(ask, given) || "Cevapladım", { askReply: reply });
+      });
+      sendButton.disabled = true;
+      card.append(sendButton);
+    } else if (ask.state === "expired") card.append(R.el("div", "muted small", "Bu soru artık beklenmiyor."));
+    return card;
+  }
+
   function cardAction(action, docId, nodeId, values) {
     if (settledCards.has(docId)) return undefined;
     switch (action.type) {
@@ -372,6 +459,7 @@
       const node = R.widget(turnLines.length ? { ...taskCard, turnLines } : taskCard, ctx);
       if (node) parts.cards.push(node);
     }
+    if (message.ask && !live) parts.cards.push(askCard(message, latest));
     if (message.location) parts.cards.push(locationCard(message));
     if (message.note) parts.cards.push(R.el("div", "msg-note", message.note));
     if (!live && message.text) {
@@ -408,7 +496,7 @@
     return {
       trace: JSON.stringify([message.trace?.steps?.map((step) => [step.id, step.state, step.label]), message.trace?.endedAt, message.trace?.failed, live, message.notes]),
       text: `${live ? 1 : 0}|${message.error ? 1 : 0}|${message.text || ""}|${live ? "" : JSON.stringify([message.blocks, message.blocks?.length ? message.cards : null])}`,
-      cards: JSON.stringify([message.cards, message.widgets, (message.artifacts || []).map((artifact) => artifact.artifactId || artifact.id), message.confirmations, message.tasks, message.location, message.note, latest]),
+      cards: JSON.stringify([message.ask, message.cards, message.widgets, (message.artifacts || []).map((artifact) => artifact.artifactId || artifact.id), message.confirmations, message.tasks, message.location, message.note, latest]),
       tools: `${!live && message.text ? 1 : 0}|${latest ? 1 : 0}|${message.text || ""}`
     };
   }
@@ -606,7 +694,7 @@
       questionId: answer?.questionId || null,
       attachments,
       mission,
-      cards: { ui: window.WiqoCards.capabilities, ...(answer?.uiEvent ? { uiEvent: answer.uiEvent } : {}), ...(answer?.spoken ? { spoken: true } : {}) },
+      cards: { ui: window.WiqoCards.capabilities, ...(answer?.uiEvent ? { uiEvent: answer.uiEvent } : {}), ...(answer?.askReply ? { askReply: answer.askReply } : {}), ...(answer?.spoken ? { spoken: true } : {}) },
     });
   }
 
@@ -849,10 +937,17 @@
       case "done":
         if (data.localRun) reply.localRun = data.localRun;
         if (data.reply) reply.text = data.reply;
+        // A line said before the work that the answer says again whole is drawn once, as the answer (the phones do the same).
+        if (reply.notes?.length && reply.text) {
+          const plain = (text) => String(text).toLocaleLowerCase("tr").split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");
+          const answer = plain(reply.text);
+          reply.notes = reply.notes.filter((line) => !plain(line) || !answer.includes(plain(line)));
+        }
         if (data.widgets) reply.widgets = data.widgets;
         if (data.artifacts) reply.artifacts = data.artifacts;
         if (Array.isArray(data.cards)) reply.cards = data.cards;
         if (Array.isArray(data.blocks)) reply.blocks = data.blocks;
+        reply.ask = readAsk(data.ask);
         if (data.backendConfirmations) { reply.confirmations = data.backendConfirmations; askFor(reply.confirmations); }
         reply.tasks = ["agentTask", "projectTask", "deferredTask", "actTask"]
           .filter((key) => data[key] && typeof data[key] === "object")

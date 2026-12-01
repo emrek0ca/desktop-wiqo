@@ -415,9 +415,25 @@ fn approval_request(
     push: bool,
 ) -> serde_json::Value {
     let expires_at = chrono::Utc::now() + chrono::Duration::seconds(seconds_left as i64);
+    // The question as the shared Approval (contracts/schema): the card every phone draws and answers, the same as the server's own approvals.
+    // The flat fields stay for phones built before it.
+    let approval = wiqo_contract::schema_generated::Approval {
+        id: question.id.clone(),
+        kind: wiqo_contract::schema_generated::ApprovalKind::PcApproval,
+        title: "PC'de işlem".to_string(),
+        summary: question.detail.clone(),
+        details: Default::default(),
+        is_destructive: true,
+        requires_user_presence: true,
+        expires_at: expires_at.to_rfc3339(),
+        device_id: None,
+        request_id: question.request_id.clone(),
+        operation: Some(question.kind.clone()),
+    };
     wiqo_core::relay::to_phone(
         serde_json::json!({ "kind": wiqo_contract::frames::APPROVAL_REQUEST, "approvalId": question.id, "requestId": question.request_id,
-            "operation": question.kind, "detail": question.detail, "expiresAt": expires_at.to_rfc3339() }),
+            "operation": question.kind, "detail": question.detail, "expiresAt": expires_at.to_rfc3339(),
+            "approval": serde_json::to_value(&approval).unwrap_or_default() }),
         push.then_some(question.id.as_str()),
     )
 }

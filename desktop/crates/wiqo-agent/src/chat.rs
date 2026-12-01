@@ -31,7 +31,7 @@ mod repo;
 mod syntax;
 mod vault;
 
-const CLIENT_FEATURES: [&str; 6] = [
+const CLIENT_FEATURES: [&str; 7] = [
     "artifact-directory-v1",
     // PC work runs on this computer's own agent (chat/local.rs); the server only answers its model calls.
     "local-agent-v1",
@@ -41,6 +41,8 @@ const CLIENT_FEATURES: [&str; 6] = [
     "receipt-card-v1",
     // A look at a window that says little carries its picture, which the server reads for what the controls do not name.
     "screen-sight-v1",
+    // Questions come as the shared AskSet (the done event's `ask`) and are answered with an AskReply, never as text or a legacy widget.
+    "ask-v1",
 ];
 /// The most a step's data may take on its way to the server (which cuts anything longer).
 const DATA_TEXT_MOST: usize = 11_500;
@@ -353,6 +355,10 @@ impl Asker {
                 }
                 if let Some(event) = cards.get("uiEvent").filter(|event| event.is_object()) {
                     fields["uiEvent"] = event.clone();
+                }
+                // Answers given on a question card (AskReply): the server checks them against the set and says them once in words.
+                if let Some(reply) = cards.get("askReply").filter(|reply| reply.is_object()) {
+                    fields["askReply"] = reply.clone();
                 }
                 fields
             }
@@ -1279,43 +1285,6 @@ impl Chat {
             .map(str::to_string)
             .unwrap_or_else(|| format!("İstek tamamlanamadı ({}).", status.as_u16()));
         bail!("{message}")
-    }
-
-    /// A template's preview picture (it needs the session, so the page cannot load it itself), as a data: address.
-    pub async fn code_sync_picture(&self, path: &str) -> Result<String> {
-        use base64::Engine as _;
-        if !(path.starts_with("code-sync/templates/")
-            && path.ends_with("/preview")
-            && !path.contains(".."))
-        {
-            bail!("Bu işlem yapılamıyor.");
-        }
-        let token = self.token()?;
-        let response = self
-            .http
-            .get(format!("{}/{path}", self.server))
-            .timeout(Duration::from_secs(30))
-            .bearer_auth(&token)
-            .send()
-            .await
-            .map_err(|_| anyhow!("Sunucuya ulaşılamadı."))?;
-        if !response.status().is_success() {
-            bail!("Önizleme yok.");
-        }
-        let kind = response
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .unwrap_or("image/jpeg")
-            .to_string();
-        if !kind.starts_with("image/") {
-            bail!("Önizleme yok.");
-        }
-        let bytes = response.bytes().await?;
-        Ok(format!(
-            "data:{kind};base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(&bytes)
-        ))
     }
 
     fn act_file(&self, name: &str) -> std::path::PathBuf {

@@ -234,7 +234,7 @@ pub struct WidgetUpdateEvent {
 pub struct ConfirmationNeededEvent {
     pub steps: Vec<serde_json::Value>,
     #[serde(rename = "backendConfirmations")]
-    pub backend_confirmations: Vec<serde_json::Value>,
+    pub backend_confirmations: Vec<Approval>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -371,6 +371,129 @@ pub struct LocalRunResumeRequest {
     pub task_id: String,
     #[serde(rename = "deviceId")]
     pub device_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ApprovalKind {
+    #[serde(rename = "backend")]
+    Backend,
+    #[serde(rename = "pc_approval")]
+    PcApproval,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+/// A yes-or-no asked before an action runs; the same card on every app.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Approval {
+    pub id: String,
+    pub kind: ApprovalKind,
+    pub title: String,
+    pub summary: String,
+    pub details: std::collections::HashMap<String, String>,
+    #[serde(rename = "isDestructive")]
+    pub is_destructive: bool,
+    #[serde(rename = "requiresUserPresence")]
+    pub requires_user_presence: bool,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    #[serde(rename = "deviceId", default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
+    #[serde(rename = "requestId", default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskOption {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskQuestion {
+    pub id: String,
+    pub question: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
+    pub options: Vec<AskOption>,
+    #[serde(rename = "multiSelect")]
+    pub multi_select: bool,
+    #[serde(rename = "allowOther")]
+    pub allow_other: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskAnswer {
+    #[serde(rename = "questionId")]
+    pub question_id: String,
+    pub selected: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AskSetWaiting {
+    #[serde(rename = "chat")]
+    Chat,
+    #[serde(rename = "task")]
+    Task,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AskSetState {
+    #[serde(rename = "open")]
+    Open,
+    #[serde(rename = "answered")]
+    Answered,
+    #[serde(rename = "expired")]
+    Expired,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskSet {
+    pub id: String,
+    pub questions: Vec<AskQuestion>,
+    pub waiting: AskSetWaiting,
+    #[serde(rename = "taskId", default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<String>,
+    pub state: AskSetState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<Vec<AskAnswer>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskReply {
+    #[serde(rename = "askId")]
+    pub ask_id: String,
+    pub answers: Vec<AskAnswer>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskDraftQuestionsItem {
+    pub question: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<AskOption>>,
+    #[serde(rename = "multiSelect", default, skip_serializing_if = "Option::is_none")]
+    pub multi_select: Option<bool>,
+    #[serde(rename = "allowOther", default, skip_serializing_if = "Option::is_none")]
+    pub allow_other: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskDraft {
+    pub questions: Vec<AskDraftQuestionsItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -616,6 +739,8 @@ pub struct AgentTaskSummaryWaiting {
     pub confirmation_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<AskSet>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -745,6 +870,8 @@ pub struct AgentTaskDetailWaiting {
     pub confirmation_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<AskSet>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -904,7 +1031,7 @@ pub struct DoneEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widgets: Option<Vec<serde_json::Value>>,
     #[serde(rename = "backendConfirmations", default, skip_serializing_if = "Option::is_none")]
-    pub backend_confirmations: Option<Vec<serde_json::Value>>,
+    pub backend_confirmations: Option<Vec<Approval>>,
     #[serde(rename = "replyIsProgress", default, skip_serializing_if = "Option::is_none")]
     pub reply_is_progress: Option<bool>,
     #[serde(rename = "localRun", default, skip_serializing_if = "Option::is_none")]
@@ -919,6 +1046,8 @@ pub struct DoneEvent {
     pub agent_task: Option<AgentTaskSummary>,
     #[serde(rename = "privateKept", default, skip_serializing_if = "Option::is_none")]
     pub private_kept: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<AskSet>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1088,22 +1217,6 @@ pub struct RunStep {
     pub artifacts: Option<Vec<AgentTaskStepArtifact>>,
 }
 
-/// What is being asked of the person, for a run that waits for a yes or no.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RunApproval {
-    pub id: String,
-    pub kind: String,
-    pub title: String,
-    pub summary: String,
-    pub details: std::collections::HashMap<String, String>,
-    #[serde(rename = "isDestructive")]
-    pub is_destructive: bool,
-    #[serde(rename = "requiresUserPresence")]
-    pub requires_user_presence: bool,
-    #[serde(rename = "expiresAt")]
-    pub expires_at: String,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunProgress {
     pub done: i64,
@@ -1173,7 +1286,7 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<RunWaiting>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub approval: Option<RunApproval>,
+    pub approval: Option<Approval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#ref: Option<RunRef>,
 }
@@ -1211,7 +1324,7 @@ pub struct SyncedReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifacts: Option<Vec<serde_json::Value>>,
     #[serde(rename = "backendConfirmations", default, skip_serializing_if = "Option::is_none")]
-    pub backend_confirmations: Option<Vec<serde_json::Value>>,
+    pub backend_confirmations: Option<Vec<Approval>>,
     #[serde(rename = "executionState", default, skip_serializing_if = "Option::is_none")]
     pub execution_state: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1781,50 +1894,6 @@ pub struct SubagentReport {
     pub sources: Vec<SubagentReportSourcesItem>,
     pub ms: i64,
     pub tokens: i64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProjectTemplateField {
-    pub key: String,
-    pub label: String,
-    pub value: String,
-}
-
-/// One ready template the projects page lists.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProjectTemplate {
-    pub id: String,
-    pub title: String,
-    pub category: String,
-    pub icon: String,
-    pub description: String,
-    pub kind: String,
-    pub accent: String,
-    pub dark: bool,
-    pub live: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pages: Option<i64>,
-    pub files: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preview: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stack: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fields: Option<Vec<ProjectTemplateField>>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProjectTemplateList {
-    pub templates: Vec<ProjectTemplate>,
-}
-
-/// A template's files, saved as a new project as they are.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProjectTemplateBundle {
-    pub id: String,
-    pub title: String,
-    pub kind: String,
-    pub files: std::collections::HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -5440,6 +5509,17 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "AgentRunProgressRequest" => serde_json::from_str::<AgentRunProgressRequest>(text).map(|_| true),
         "LocalAgentHandoff" => serde_json::from_str::<LocalAgentHandoff>(text).map(|_| true),
         "LocalRunResumeRequest" => serde_json::from_str::<LocalRunResumeRequest>(text).map(|_| true),
+        "ApprovalKind" => serde_json::from_str::<ApprovalKind>(text).map(|_| true),
+        "Approval" => serde_json::from_str::<Approval>(text).map(|_| true),
+        "AskOption" => serde_json::from_str::<AskOption>(text).map(|_| true),
+        "AskQuestion" => serde_json::from_str::<AskQuestion>(text).map(|_| true),
+        "AskAnswer" => serde_json::from_str::<AskAnswer>(text).map(|_| true),
+        "AskSetWaiting" => serde_json::from_str::<AskSetWaiting>(text).map(|_| true),
+        "AskSetState" => serde_json::from_str::<AskSetState>(text).map(|_| true),
+        "AskSet" => serde_json::from_str::<AskSet>(text).map(|_| true),
+        "AskReply" => serde_json::from_str::<AskReply>(text).map(|_| true),
+        "AskDraftQuestionsItem" => serde_json::from_str::<AskDraftQuestionsItem>(text).map(|_| true),
+        "AskDraft" => serde_json::from_str::<AskDraft>(text).map(|_| true),
         "AgentTaskArtifactInfoKind" => serde_json::from_str::<AgentTaskArtifactInfoKind>(text).map(|_| true),
         "AgentTaskArtifactInfo" => serde_json::from_str::<AgentTaskArtifactInfo>(text).map(|_| true),
         "AgentTaskArtifactKind" => serde_json::from_str::<AgentTaskArtifactKind>(text).map(|_| true),
@@ -5488,7 +5568,6 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "RunStepTarget" => serde_json::from_str::<RunStepTarget>(text).map(|_| true),
         "RunStepBuilds" => serde_json::from_str::<RunStepBuilds>(text).map(|_| true),
         "RunStep" => serde_json::from_str::<RunStep>(text).map(|_| true),
-        "RunApproval" => serde_json::from_str::<RunApproval>(text).map(|_| true),
         "RunProgress" => serde_json::from_str::<RunProgress>(text).map(|_| true),
         "RunWaitingReason" => serde_json::from_str::<RunWaitingReason>(text).map(|_| true),
         "RunWaiting" => serde_json::from_str::<RunWaiting>(text).map(|_| true),
@@ -5532,10 +5611,6 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "SubagentReportState" => serde_json::from_str::<SubagentReportState>(text).map(|_| true),
         "SubagentReportSourcesItem" => serde_json::from_str::<SubagentReportSourcesItem>(text).map(|_| true),
         "SubagentReport" => serde_json::from_str::<SubagentReport>(text).map(|_| true),
-        "ProjectTemplateField" => serde_json::from_str::<ProjectTemplateField>(text).map(|_| true),
-        "ProjectTemplate" => serde_json::from_str::<ProjectTemplate>(text).map(|_| true),
-        "ProjectTemplateList" => serde_json::from_str::<ProjectTemplateList>(text).map(|_| true),
-        "ProjectTemplateBundle" => serde_json::from_str::<ProjectTemplateBundle>(text).map(|_| true),
         "PublishedSite" => serde_json::from_str::<PublishedSite>(text).map(|_| true),
         "ProjectKind" => serde_json::from_str::<ProjectKind>(text).map(|_| true),
         "WriterChange" => serde_json::from_str::<WriterChange>(text).map(|_| true),

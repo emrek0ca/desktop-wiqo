@@ -77,7 +77,8 @@
         "requestId",
         "operation",
         "detail",
-        "expiresAt"
+        "expiresAt",
+        "approval"
       ],
       "approvalResolved": [
         "approvalId",

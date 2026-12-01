@@ -1,0 +1,42 @@
+{
+  "id": "22222222-2222-4222-a222-222222222222:question:5a1d0c2e-1b3f-4c5d-8e9f-0a1b2c3d4e5f",
+  "questions": [
+    {
+      "id": "q1",
+      "question": "Hangi piyasayı takip edelim?",
+      "header": "Piyasa",
+      "options": [
+        {
+          "label": "Borsa İstanbul",
+          "description": "BIST hisseleri, 15 dakika gecikmeli"
+        },
+        {
+          "label": "ABD borsaları"
+        },
+        {
+          "label": "Kripto"
+        }
+      ],
+      "multiSelect": false,
+      "allowOther": true
+    },
+    {
+      "id": "q2",
+      "question": "Hangi özellikler olsun?",
+      "header": "Özellikler",
+      "options": [
+        {
+          "label": "Fiyat alarmı"
+        },
+        {
+          "label": "Haftalık grafik"
+        }
+      ],
+      "multiSelect": true,
+      "allowOther": true
+    }
+  ],
+  "waiting": "chat",
+  "taskId": "22222222-2222-4222-a222-222222222222",
+  "state": "open"
+}

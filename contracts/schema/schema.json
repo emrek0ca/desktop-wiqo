@@ -394,7 +394,7 @@
         "backendConfirmations": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/JsonObject"
+            "$ref": "#/$defs/Approval"
           }
         }
       },
@@ -700,6 +700,280 @@
       ],
       "additionalProperties": false,
       "description": "A restart from an existing local checkpoint. This request has no chat messages."
+    },
+    "ApprovalKind": {
+      "type": "string",
+      "enum": [
+        "backend",
+        "pc_approval"
+      ]
+    },
+    "Approval": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ApprovalKind"
+        },
+        "title": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "details": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "isDestructive": {
+          "type": "boolean"
+        },
+        "requiresUserPresence": {
+          "type": "boolean"
+        },
+        "expiresAt": {
+          "type": "string"
+        },
+        "deviceId": {
+          "type": "string"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "summary",
+        "details",
+        "isDestructive",
+        "requiresUserPresence",
+        "expiresAt"
+      ],
+      "additionalProperties": false,
+      "description": "A yes-or-no asked before an action runs; the same card on every app."
+    },
+    "AskOption": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "AskQuestion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "header": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "options": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AskOption"
+          }
+        },
+        "multiSelect": {
+          "type": "boolean"
+        },
+        "allowOther": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "question",
+        "options",
+        "multiSelect",
+        "allowOther"
+      ],
+      "additionalProperties": false
+    },
+    "AskAnswer": {
+      "type": "object",
+      "properties": {
+        "questionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "selected": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "other": {
+          "type": "string",
+          "maxLength": 1500
+        }
+      },
+      "required": [
+        "questionId",
+        "selected"
+      ],
+      "additionalProperties": false
+    },
+    "AskSet": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 200
+        },
+        "questions": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AskQuestion"
+          }
+        },
+        "waiting": {
+          "type": "string",
+          "enum": [
+            "chat",
+            "task"
+          ]
+        },
+        "taskId": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "answered",
+            "expired"
+          ]
+        },
+        "answers": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AskAnswer"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "questions",
+        "waiting",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "AskReply": {
+      "type": "object",
+      "properties": {
+        "askId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 200
+        },
+        "answers": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AskAnswer"
+          }
+        }
+      },
+      "required": [
+        "askId",
+        "answers"
+      ],
+      "additionalProperties": false
+    },
+    "AskDraft": {
+      "type": "object",
+      "properties": {
+        "questions": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600,
+                "description": "Kullanıcıya sorulan asıl soru, tek cümle"
+              },
+              "header": {
+                "description": "Sorunun 1-3 sözcüklük kısa etiketi (ör. Piyasa, Özellikler)",
+                "type": "string",
+                "maxLength": 32
+              },
+              "options": {
+                "description": "Dokunarak seçilecek cevaplar (2-8): label kısa cevap, description bir cümlelik açıklama; yoksa kullanıcı kendi cümlesiyle cevaplar",
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/AskOption"
+                }
+              },
+              "multiSelect": {
+                "description": "Birden çok seçenek seçilebilir mi",
+                "type": "boolean"
+              },
+              "allowOther": {
+                "description": "Seçenekler dışında kendi cevabını yazabilir mi (varsayılan evet)",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "question"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Aynı anda sorulacak 1-4 soru"
+        }
+      },
+      "required": [
+        "questions"
+      ],
+      "additionalProperties": false
     },
     "AgentTaskArtifactInfo": {
       "type": "object",
@@ -1021,6 +1295,9 @@
                 },
                 "question": {
                   "type": "string"
+                },
+                "ask": {
+                  "$ref": "#/$defs/AskSet"
                 }
               },
               "required": [
@@ -1340,6 +1617,9 @@
                 },
                 "question": {
                   "type": "string"
+                },
+                "ask": {
+                  "$ref": "#/$defs/AskSet"
                 }
               },
               "required": [
@@ -1780,7 +2060,7 @@
         "backendConfirmations": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/JsonObject"
+            "$ref": "#/$defs/Approval"
           }
         },
         "replyIsProgress": {
@@ -1805,6 +2085,9 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        "ask": {
+          "$ref": "#/$defs/AskSet"
         }
       },
       "required": [
@@ -1964,54 +2247,6 @@
       ],
       "additionalProperties": false
     },
-    "RunApproval": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string",
-          "const": "backend"
-        },
-        "title": {
-          "type": "string"
-        },
-        "summary": {
-          "type": "string"
-        },
-        "details": {
-          "type": "object",
-          "propertyNames": {
-            "type": "string"
-          },
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
-        "isDestructive": {
-          "type": "boolean"
-        },
-        "requiresUserPresence": {
-          "type": "boolean"
-        },
-        "expiresAt": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "kind",
-        "title",
-        "summary",
-        "details",
-        "isDestructive",
-        "requiresUserPresence",
-        "expiresAt"
-      ],
-      "additionalProperties": false,
-      "description": "What is being asked of the person, for a run that waits for a yes or no."
-    },
     "Run": {
       "type": "object",
       "properties": {
@@ -2117,7 +2352,7 @@
           "additionalProperties": false
         },
         "approval": {
-          "$ref": "#/$defs/RunApproval"
+          "$ref": "#/$defs/Approval"
         },
         "ref": {
           "type": "object",
@@ -2247,7 +2482,7 @@
         "backendConfirmations": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/JsonObject"
+            "$ref": "#/$defs/Approval"
           }
         },
         "executionState": {
@@ -3571,144 +3806,6 @@
         "tokens"
       ],
       "additionalProperties": false
-    },
-    "ProjectTemplateField": {
-      "type": "object",
-      "properties": {
-        "key": {
-          "type": "string"
-        },
-        "label": {
-          "type": "string"
-        },
-        "value": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "key",
-        "label",
-        "value"
-      ],
-      "additionalProperties": false
-    },
-    "ProjectTemplate": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "category": {
-          "type": "string"
-        },
-        "icon": {
-          "type": "string",
-          "description": "An SF Symbols name (iOS); Android picks its own icon by category."
-        },
-        "description": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "accent": {
-          "type": "string"
-        },
-        "dark": {
-          "type": "boolean"
-        },
-        "live": {
-          "type": "boolean"
-        },
-        "pages": {
-          "type": "integer",
-          "minimum": -9007199254740991,
-          "maximum": 9007199254740991
-        },
-        "files": {
-          "type": "integer",
-          "minimum": -9007199254740991,
-          "maximum": 9007199254740991
-        },
-        "preview": {
-          "description": "The template's first screen as a picture: a path under the API ('code-sync/templates/<id>/preview'), asked with the person's token.",
-          "type": "string"
-        },
-        "stack": {
-          "description": "A full-stack or mobile template that runs in the project's cloud workspace (expo, next, vite, node, fastapi); absent for a page the phone previews itself.",
-          "type": "string"
-        },
-        "fields": {
-          "description": "The sample values the person may replace with their own (name, phone, address).",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ProjectTemplateField"
-          }
-        }
-      },
-      "required": [
-        "id",
-        "title",
-        "category",
-        "icon",
-        "description",
-        "kind",
-        "accent",
-        "dark",
-        "live",
-        "files"
-      ],
-      "additionalProperties": false,
-      "description": "One ready template the projects page lists."
-    },
-    "ProjectTemplateList": {
-      "type": "object",
-      "properties": {
-        "templates": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ProjectTemplate"
-          }
-        }
-      },
-      "required": [
-        "templates"
-      ],
-      "additionalProperties": false
-    },
-    "ProjectTemplateBundle": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "files": {
-          "type": "object",
-          "propertyNames": {
-            "type": "string"
-          },
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "id",
-        "title",
-        "kind",
-        "files"
-      ],
-      "additionalProperties": false,
-      "description": "A template's files, saved as a new project as they are."
     },
     "PublishedSite": {
       "type": "object",

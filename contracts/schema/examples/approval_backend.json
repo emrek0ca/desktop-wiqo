@@ -1,0 +1,13 @@
+{
+  "id": "7d4f0a52-3c1e-4b8a-9f2d-6e5c4b3a2f10",
+  "kind": "backend",
+  "title": "E-posta gönderilsin mi?",
+  "summary": "ayse@example.com adresine \"Toplantı notları\" konulu e-posta",
+  "details": {
+    "Alıcı": "ayse@example.com",
+    "Konu": "Toplantı notları"
+  },
+  "isDestructive": false,
+  "requiresUserPresence": false,
+  "expiresAt": "2026-11-29T09:15:00.000Z"
+}

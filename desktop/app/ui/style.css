@@ -1286,3 +1286,14 @@ button.ui-list-row:hover { background: var(--fill); border-radius: 10px; }
 .mini.talking { animation: dotpulse 1.4s ease-in-out infinite; }
 .msg-said { color: var(--text2); font-size: 14px; line-height: 1.5; margin: 2px 0 6px; }
 .settings-row .bad { color: var(--danger-text); }
+
+/* Questions Wiqo asks (AskSet): the same card as the phones. */
+.ask-card { display: flex; flex-direction: column; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.ask-question { display: flex; flex-direction: column; gap: 6px; }
+.ask-header { font-size: 11px; font-weight: 600; color: var(--text2); }
+.ask-text { font-weight: 600; }
+.ask-option { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--ink); }
+.ask-option.on { border-color: var(--ink); background: var(--fill); }
+.ask-option:disabled { cursor: default; }
+.ask-input { resize: vertical; min-height: 38px; }
+.ask-other-given { padding: 4px 0; }

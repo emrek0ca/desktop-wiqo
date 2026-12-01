@@ -1,5 +1,4 @@
-// Projeler: the phones' projects on the computer (iOS ActHub / Android ActScreen). Ready templates from the server (wire.ts ProjectTemplate, with the
-// picture the server drew of each), a project written or changed by the writer (WriterJob, shown as it goes), its page, code and history, published at
+// Projeler: the phones' projects on the computer (iOS ActHub / Android ActScreen). A project written or changed by the writer (WriterJob, shown as it goes), its page, code and history, published at
 // its own address (PublishedSite), and kept the same on every device: end-to-end encrypted with the account's project key, the same key and format the
 // phones use (act-vault.ts: AES-GCM, HKDF "wiqo.act.v1"), so a phone's recovery code opens the same projects here.
 (() => {
@@ -12,7 +11,6 @@
   const api = (method, path, body) => invoke("code_sync", { method, path, body: body ?? null });
   const toast = (text, tone) => window.toast?.(text, tone);
 
-  const CATEGORIES = ["İşletme sayfası", "Kurumsal site", "Landing page", "Davetiye & ilan", "İşletme araçları"];
   const ACCEPTED = new Set(["html", "htm", "css", "js", "json", "txt", "md", "py", "svg", "csv"]);
   const KINDS = new Set((window.WiqoSchema?.schema?.$defs?.ProjectKind?.enum) || ["web", "python"]);
   const kindOf = (kind) => (KINDS.has(kind) ? kind : "web");
@@ -228,24 +226,13 @@
 
   // ----- the page -----
 
-  let view = { tab: "mine", category: null, project: null, pane: "preview", file: null };
+  let view = { tab: "mine", project: null, pane: "preview", file: null };
   let notice = "";
   let job = null;
-  let templates = null;
-  const pictures = new Map();
   const note = (text) => { notice = text; const box = $("projects-notice"); if (box) { box.textContent = text; box.hidden = !text; } };
 
-  function bundleWeb(files) {
-    const entry = files["index.html"] ?? Object.entries(files).find(([path]) => path.toLowerCase().endsWith(".html"))?.[1];
-    if (!entry) return "";
-    const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    let html = entry;
-    for (const [path, content] of Object.entries(files)) {
-      if (path.endsWith(".css")) html = html.replace(new RegExp(`<link\\b[^>]*href=["']${escape(path)}["'][^>]*>`, "i"), () => `<style>${content.replace(/<\/style/gi, "<\\/style")}</style>`);
-      if (path.endsWith(".js")) html = html.replace(new RegExp(`<script\\b[^>]*src=["']${escape(path)}["'][^>]*>\\s*<\\/script>`, "i"), () => `<script>${content.replace(/<\/script/gi, "<\\/script")}</script>`);
-    }
-    return html;
-  }
+  // The one web bundler of the ecosystem (rova-backend src/schema/webBundle.ts), generated into schema.generated.js.
+  const bundleWeb = (files) => window.WiqoWebBundle.bundleWeb(Object.entries(files).map(([path, content]) => ({ path, content }))) || "";
   function networkOrigins(files) {
     try { return [...new Set((JSON.parse(files["act.network.json"] || "{}").origins || []).filter((origin) => /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)))].slice(0, 8); } catch { return []; }
   }
@@ -275,9 +262,7 @@
     if (job && !job.projectId) page.append(timeline(job));
 
     const bar = el("div", "proj-bar");
-    const seg = el("div", "ui-segmented");
-    for (const [tab, label] of [["mine", "Projelerim"], ["templates", "Şablonlar"]]) { const b = button(label, view.tab === tab ? "on" : "", () => { view.tab = tab; draw(); }); seg.append(b); }
-    bar.append(seg);
+    bar.append(el("div", "ui-strong", "Projelerim"));
     const tools = el("div", "proj-tools");
     const sync = button("", "icon-button", () => syncAll()); sync.title = "Eşitle"; sync.append(icon("arrow.clockwise", 14));
     const key = button("", "icon-button", () => keyDialog()); key.title = "Cihazlar arası (kurtarma kodu)"; key.append(icon("key", 14));
@@ -285,13 +270,7 @@
     page.append(bar);
     const box = el("p", "error small"); box.id = "projects-notice"; box.hidden = true; page.append(box);
 
-    if (view.tab === "templates") {
-      const chips = el("div", "ui-chips");
-      for (const name of [null, ...CATEGORIES]) { const chip = button(name || "Tümü", `ui-option${view.category === name ? " on" : ""}`, () => { view.category = name; draw(); }); chips.append(chip); }
-      page.append(chips, gallery());
-      return page;
-    }
-    if (!projects.length) { page.append(el("div", "card muted", "Henüz proje yok. Yukarıya ne istediğini yaz ya da bir şablonla başla.")); return page; }
+    if (!projects.length) { page.append(el("div", "card muted", "Henüz proje yok. Yukarıya ne istediğini yaz; Wiqo planlar, yazar ve dener.")); return page; }
     const list = el("div", "proj-list");
     for (const item of [...projects].sort((a, b) => b.updatedAt - a.updatedAt)) {
       const row = button("", "proj-row", () => { view = { ...view, project: item.id, pane: "preview", file: null }; draw(); });
@@ -302,43 +281,6 @@
     }
     page.append(list);
     return page;
-  }
-
-  function gallery() {
-    const grid = el("div", "proj-grid");
-    if (!templates) {
-      grid.append(el("div", "muted small", "Şablonlar yükleniyor…"));
-      api("GET", "code-sync/templates").then((list) => { templates = list.templates || []; draw(); }).catch((error) => { note(String(error)); });
-      return grid;
-    }
-    for (const item of templates.filter((row) => !view.category || row.category === view.category)) {
-      const card = button("", "proj-card", () => fromTemplate(item));
-      card.disabled = Boolean(job);
-      const cover = el("div", "proj-cover");
-      if (item.preview) {
-        const img = el("img"); img.alt = "";
-        const cached = pictures.get(item.preview);
-        if (cached) img.src = cached; else invoke("code_sync_picture", { path: item.preview }).then((url) => { pictures.set(item.preview, url); img.src = url; }).catch(() => img.remove());
-        cover.append(img);
-      } else cover.append(icon("square.grid.2x2", 22));
-      if (item.pages > 1) cover.append(el("span", "proj-pages", `${item.pages} sayfa`));
-      const text = el("div", "proj-card-text"); text.append(el("div", "ui-strong", item.title), el("div", "ui-muted small", item.description));
-      card.append(cover, text);
-      grid.append(card);
-    }
-    return grid;
-  }
-
-  async function fromTemplate(template) {
-    note("Şablon indiriliyor…");
-    try {
-      const bundle = await api("GET", `code-sync/templates/${encodeURIComponent(template.id)}`);
-      if (!bundle.files?.["index.html"]) throw new Error("Şablon eksik indi; yeniden dene.");
-      const item = { id: uuid(), name: bundle.title.slice(0, 60), kind: kindOf(bundle.kind), files: bundle.files, mode: "devices", updatedAt: Date.now(), history: [history(`“${bundle.title}” şablonundan oluşturuldu`, "Şablon", {}, bundle.files)] };
-      note("");
-      view = { ...view, tab: "mine", project: item.id, pane: "preview", file: null };
-      await save(item);
-    } catch (error) { note(String(error.message || error)); }
   }
 
   // ----- the writer (WriterJob): a new project or a change to one, shown as it goes -----

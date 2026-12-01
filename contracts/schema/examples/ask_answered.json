@@ -1,0 +1,33 @@
+{
+  "id": "task-42-ask-7c1e9a0b3d",
+  "questions": [
+    {
+      "id": "q1",
+      "question": "Takıldım: \"Mobil uygulamayı derle\" tamamlanamadı. Nasıl devam edeyim?",
+      "options": [
+        {
+          "label": "Tekrar dene"
+        },
+        {
+          "label": "Atla"
+        },
+        {
+          "label": "Durdur"
+        }
+      ],
+      "multiSelect": false,
+      "allowOther": true
+    }
+  ],
+  "waiting": "task",
+  "taskId": "42",
+  "state": "answered",
+  "answers": [
+    {
+      "questionId": "q1",
+      "selected": [
+        "Tekrar dene"
+      ]
+    }
+  ]
+}

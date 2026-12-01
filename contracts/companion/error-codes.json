@@ -4,7 +4,8 @@
   "fields": {
     "recovery": "observe = look at the screen or page again first; retry_once = a transient error, one more try is safe; alternative = this call cannot work as it is, the same goal is reached another way (another operation or tool), never the same call again; stop = no automatic repeat; null = the model may choose another route or ask.",
     "effect": "none = nothing was changed; partial = the action failed but may have changed something; uncertain = the result is unknown, never repeat the same action.",
-    "blocked": "true = needs the person or a permission, or a safety rule refused it: do not retry and do not try a side route."
+    "blocked": "true = needs the person or a permission, or a safety rule refused it: do not retry and do not try a side route.",
+    "say": "What the person reads when this failure ends a step (Turkish, one plain sentence). The code's message stays for the model; this sentence is the only wording a phone or the desktop shows. Absent: the message, shortened."
   },
   "codes": {
     "ACCESSIBILITY_PERMISSION_REQUIRED": {
@@ -15,7 +16,8 @@
     "ACCESS_DENIED": {
       "blocked": true,
       "effect": "none",
-      "recovery": "stop"
+      "recovery": "stop",
+      "say": "Bu dosyaya ya da klasöre erişim izni yok."
     },
     "ALREADY_EXISTS": {
       "blocked": false,
@@ -55,7 +57,8 @@
     "APPLICATION_NOT_FOUND": {
       "blocked": false,
       "effect": "none",
-      "recovery": null
+      "recovery": null,
+      "say": "Bu uygulama bilgisayarda bulunamadı."
     },
     "APPLICATION_NOT_RUNNING": {
       "blocked": false,
@@ -90,7 +93,8 @@
     "APPROVAL_TIMEOUT": {
       "blocked": true,
       "effect": "none",
-      "recovery": "stop"
+      "recovery": "stop",
+      "say": "Onay zamanında gelmediği için adım çalıştırılmadı."
     },
     "ARCHIVE_FAILED": {
       "blocked": false,
@@ -410,7 +414,8 @@
     "COMMAND_TIMEOUT": {
       "blocked": false,
       "effect": "uncertain",
-      "recovery": "stop"
+      "recovery": "stop",
+      "say": "İşlem zamanında bitmedi; sonucu belirsiz."
     },
     "COMPRESS_FAILED": {
       "blocked": false,
@@ -570,7 +575,8 @@
     "DEVICE_OFFLINE": {
       "blocked": true,
       "effect": "none",
-      "recovery": "stop"
+      "recovery": "stop",
+      "say": "Bilgisayar şu an bağlı değil."
     },
     "DEVICE_STEP_FAILED": {
       "blocked": false,
@@ -715,7 +721,8 @@
     "FILE_NOT_FOUND": {
       "blocked": false,
       "effect": "none",
-      "recovery": null
+      "recovery": null,
+      "say": "Dosya ya da klasör bulunamadı."
     },
     "FILE_NOT_REGULAR": {
       "blocked": false,
@@ -735,7 +742,8 @@
     "FILE_TOO_LARGE": {
       "blocked": false,
       "effect": "none",
-      "recovery": "alternative"
+      "recovery": "alternative",
+      "say": "Dosya bu işlem için çok büyük."
     },
     "FILE_UNDO_FAILED": {
       "blocked": false,
@@ -955,7 +963,8 @@
     "NOT_A_DIRECTORY": {
       "blocked": false,
       "effect": "none",
-      "recovery": null
+      "recovery": null,
+      "say": "Verilen yol bir klasör değil."
     },
     "NOT_A_FOLDER": {
       "blocked": false,
@@ -1410,7 +1419,8 @@
     "TRANSFER_UNVERIFIED": {
       "blocked": false,
       "effect": "uncertain",
-      "recovery": "stop"
+      "recovery": "stop",
+      "say": "Dosya telefona gönderildi ama ulaştığı doğrulanamadı; telefonda İndirilenler'e bak."
     },
     "TRASH_UNREADABLE": {
       "blocked": false,

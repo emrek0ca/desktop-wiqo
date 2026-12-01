@@ -1,0 +1,19 @@
+{
+  "askId": "22222222-2222-4222-a222-222222222222:question:5a1d0c2e-1b3f-4c5d-8e9f-0a1b2c3d4e5f",
+  "answers": [
+    {
+      "questionId": "q1",
+      "selected": [
+        "Borsa İstanbul"
+      ]
+    },
+    {
+      "questionId": "q2",
+      "selected": [
+        "Fiyat alarmı",
+        "Haftalık grafik"
+      ],
+      "other": "Haber akışı da olsun"
+    }
+  ]
+}

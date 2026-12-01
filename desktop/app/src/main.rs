@@ -808,15 +808,6 @@ async fn code_sync(
 }
 
 #[tauri::command]
-async fn code_sync_picture(app: State<'_, App>, path: String) -> Reply<String> {
-    app.desktop
-        .chat
-        .code_sync_picture(&path)
-        .await
-        .map_err(text)
-}
-
-#[tauri::command]
 fn act_key(app: State<'_, App>) -> Reply<Option<String>> {
     app.desktop.chat.act_key().map_err(text)
 }
@@ -1333,7 +1324,6 @@ fn main() {
             agents_overview,
             automation_runs,
             code_sync,
-            code_sync_picture,
             act_key,
             act_key_set,
             projects_read,
