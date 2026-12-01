@@ -101,3 +101,8 @@ mod schema_tests {
         }
     }
 }
+
+
+/// The header every request to Wiqo's server carries: the contract version this build was generated with, the same one the phone apps send. The
+/// server answers every version of its major and counts the others (rova-backend src/schemaVersion.ts).
+pub const SCHEMA_HEADER: (&str, &str) = ("x-wiqo-schema-version", schema_generated::SCHEMA_VERSION);

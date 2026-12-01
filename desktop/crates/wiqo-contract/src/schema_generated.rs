@@ -3,6 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The contract version these types were generated from (src/schema/wire.ts SCHEMA_VERSION).
+pub const SCHEMA_VERSION: &str = "1.1.0";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StepStatus {
     #[serde(rename = "ready")]
@@ -129,6 +132,46 @@ pub enum ActivityPhase {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TaskStage {
+    #[serde(rename = "request")]
+    Request,
+    #[serde(rename = "context")]
+    Context,
+    #[serde(rename = "planning")]
+    Planning,
+    #[serde(rename = "routing")]
+    Routing,
+    #[serde(rename = "approval")]
+    Approval,
+    #[serde(rename = "execution")]
+    Execution,
+    #[serde(rename = "verification")]
+    Verification,
+    #[serde(rename = "result")]
+    Result,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ExecutionPlace {
+    #[serde(rename = "phone")]
+    Phone,
+    #[serde(rename = "cloud")]
+    Cloud,
+    #[serde(rename = "desktop")]
+    Desktop,
+    #[serde(rename = "hybrid")]
+    Hybrid,
+    #[serde(rename = "waiting")]
+    Waiting,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Persona {
     #[serde(rename = "general")]
     General,
@@ -189,6 +232,10 @@ pub struct ActivityUpdate {
     pub persona: Option<Persona>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint: Option<ActivityHint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<TaskStage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<ExecutionPlace>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -5482,6 +5529,8 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "FileChange" => serde_json::from_str::<FileChange>(text).map(|_| true),
         "AgentStep" => serde_json::from_str::<AgentStep>(text).map(|_| true),
         "ActivityPhase" => serde_json::from_str::<ActivityPhase>(text).map(|_| true),
+        "TaskStage" => serde_json::from_str::<TaskStage>(text).map(|_| true),
+        "ExecutionPlace" => serde_json::from_str::<ExecutionPlace>(text).map(|_| true),
         "Persona" => serde_json::from_str::<Persona>(text).map(|_| true),
         "ActivityHintStage" => serde_json::from_str::<ActivityHintStage>(text).map(|_| true),
         "ActivityHint" => serde_json::from_str::<ActivityHint>(text).map(|_| true),

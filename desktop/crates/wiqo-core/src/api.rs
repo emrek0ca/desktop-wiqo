@@ -72,6 +72,7 @@ impl Api {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(20))
             .user_agent(concat!("wiqo-desktop/", env!("CARGO_PKG_VERSION")))
+            .default_headers(reqwest::header::HeaderMap::from_iter([(reqwest::header::HeaderName::from_static(wiqo_contract::SCHEMA_HEADER.0), reqwest::header::HeaderValue::from_static(wiqo_contract::SCHEMA_HEADER.1))]))
             .build()
             .expect("http client");
         Api {
