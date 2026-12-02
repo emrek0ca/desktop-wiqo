@@ -73,14 +73,14 @@
     <ol class="steps-bar"><li class="done">Giriş</li><li class="on">İzinler</li></ol>
     <span class="mark stage-logo"></span>
     <h1>İzinleri ver</h1>
-    <p class="lead">Tek düğme: Wiqo bu bilgisayarda her şeyi yapabilsin diye gereken izinleri sırayla ister. macOS kısa onaylar sorar; bir kez yapılır.</p>
+    <p class="lead">Wiqo'nun bu bilgisayarda çalışması için gereken izinleri sırayla ister. Bir kez yapılır.</p>
     <div class="card stage-list"><ul id="setup-permissions" class="list perms"></ul></div>
     <div class="stage-actions">
       <button id="setup-skip" class="link">Şimdilik geç</button>
       <button id="setup-done" class="secondary">Devam</button>
       <button id="setup-grant" class="primary">Tüm yetkileri ver</button>
     </div>
-    <p class="muted small">İstediğin zaman Ayarlar › İzinler'den değiştirebilirsin.</p>
+    <p class="muted small">Ayarlar › İzinler'den değiştirilebilir.</p>
   </main>
 
   <!-- Stage 3: the app. Three columns; the left and right ones fold away. -->
@@ -125,18 +125,14 @@
 
       <div class="panel chat-panel" data-panel="chat">
         <div id="chat-scroll" class="chat-scroll">
+          <button id="chat-older" class="chat-older" type="button" hidden>Önceki mesajlar</button>
           <div id="chat-messages" class="chat-messages"></div>
           <div id="chat-empty" class="chat-empty">
             <span class="mark empty-logo"></span>
             <h2>Ne yapalım?</h2>
-            <div id="recipe-ideas" class="ideas recipes-ideas" hidden></div>
-            <div class="ideas">
-              <button id="assist-chip-at" class="idea">@ ile ajanını çağır</button>
-              <button id="assist-chip-slash" class="idea">/ ile ajan ya da grup kur</button>
-              <button class="idea">Masaüstündeki PDF'leri bir klasörde topla</button>
-              <button class="idea">İndirilenler'de en büyük 10 dosyayı göster</button>
-              <button class="idea">Ekran görüntüsü al ve masaüstüne kaydet</button>
-              <button class="idea">Pil sağlığını ve en çok kaynak kullanan uygulamaları göster</button>
+            <div id="home-ideas" class="home-ideas">
+              <div id="home-continue" class="home-group"></div>
+              <div id="recipe-ideas" class="home-group"></div>
             </div>
           </div>
         </div>
@@ -149,14 +145,14 @@
           </div>
           <form id="chat-form" class="composer-card">
             <div id="chat-attachments" class="attachments" hidden></div>
-            <textarea id="chat-input" rows="1" placeholder="Wiqo'ya yaz…"></textarea>
+            <textarea id="chat-input" rows="1" placeholder="Wiqo'ya yaz · @ ajan · / grup"></textarea>
             <div class="card-bar">
               <label class="mini attach" title="Görsel ekle"><input id="chat-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><span data-symbol="plus" data-size="18" data-weight="0"></span></label>
               <div class="access">
-                <button id="access-button" class="access-button" type="button" aria-haspopup="menu" aria-expanded="false"><span id="access-label">Sorarak</span><span data-symbol="chevron.down" data-size="10" data-weight="0"></span></button>
+                <button id="access-button" class="access-button" type="button" aria-haspopup="menu" aria-expanded="false" title="Erişim: Sorarak"><span data-symbol="lock.shield" data-size="15" data-weight="0"></span><span id="access-label" hidden>Tam yetki</span></button>
                 <div id="access-menu" class="access-menu" role="menu" hidden>
-                  <button class="access-item" role="menuitem" data-access="ask"><span class="access-name">Sorarak</span><span class="access-hint">Değiştiren, silen ya da gönderen her adımı sana sorar.</span></button>
-                  <button class="access-item" role="menuitem" data-access="full"><span class="access-name">Tam yetki</span><span class="access-hint">Paket kurar, komut çalıştırır, dosyaları yazar; her şeye izin verirsin.</span></button>
+                  <button class="access-item" role="menuitem" data-access="ask"><span class="access-name">Sorarak</span><span class="access-hint">Değiştirmeden önce sorar.</span></button>
+                  <button class="access-item" role="menuitem" data-access="full"><span class="access-name">Tam yetki</span><span class="access-hint">Sormadan yapar.</span></button>
                 </div>
               </div>
               <span class="spacer"></span>
@@ -236,10 +232,10 @@
       </div>
 
       <div class="panel page" data-panel="apps" hidden>
-        <p class="muted small apps-lead">Wiqo'nun senin adına bakabileceği ve yapabileceği hesaplar. Bağladığın bir uygulamayı istediğin an kesebilir ya da "sadece oku" yapabilirsin.</p>
+        <p class="muted small apps-lead">Wiqo'nun senin adına kullanabileceği hesaplar. İstediğin an kesebilir ya da salt okunur yapabilirsin.</p>
         <div id="apps-list" class="apps-grid"></div>
         <div id="apps-servers-block" hidden>
-          <p class="muted small apps-lead">Telefondan eklediğin MCP uygulamaları. Wiqo'nun hangi araçları kullanacağını buradan seçebilirsin.</p>
+          <p class="muted small apps-lead">Telefondan eklediğin MCP uygulamaları ve kullanacakları araçlar.</p>
           <div id="apps-servers" class="apps-grid"></div>
         </div>
         <p id="apps-soon" class="muted small" hidden></p>
@@ -308,14 +304,14 @@
             <h3 class="settings-head">İşlerim</h3>
             <button id="record-open" class="secondary small">Bir kez göster, öğreneyim</button>
           </div>
-          <div id="recipes-empty" class="card muted small" hidden>Henüz tarif yok. Bir işi bilgisayarda bir kez yap, Wiqo izleyip tarife çevirsin.</div>
+          <div id="recipes-empty" class="card muted small" hidden>Henüz tarif yok. Bir işi bir kez yap, Wiqo tarife çevirsin.</div>
           <div class="card"><ul id="recipes-list" class="list recipes"></ul></div>
           <p id="recipes-error" class="error small" hidden></p>
         </section>
 
         <section class="settings-section">
           <h3 class="settings-head">Zamanlanmış ve çalışan işler</h3>
-          <div id="agents-empty" class="card muted small" hidden>Henüz bir şey yok. Wiqo'ya “yarın 11'de toplantıyı hatırlat” de; burada görünür.</div>
+          <div id="agents-empty" class="card muted small" hidden>Henüz yok. “Yarın 11'de toplantıyı hatırlat” de, burada görünür.</div>
           <div id="agents-groups"></div>
           <p id="agents-error" class="error small" hidden></p>
         </section>
@@ -350,9 +346,9 @@
   <div id="report" class="modal" hidden>
     <form id="report-form" class="modal-card">
       <h2>Sorun bildir</h2>
-      <p class="muted small">Ne oldu? Seç ve istersen kısaca anlat; Wiqo ekibine gider.</p>
+      <p class="muted small">Ne oldu? Kısaca anlat, Wiqo ekibine gider.</p>
       <div id="report-categories" class="chips"></div>
-      <textarea id="report-note" rows="4" maxlength="4000" placeholder="Ne yapmaya çalışıyordun, ne oldu? (isteğe bağlı)"></textarea>
+      <textarea id="report-note" rows="4" maxlength="4000" placeholder="Ne oldu? (isteğe bağlı)"></textarea>
       <label class="check"><input id="report-logs" type="checkbox" checked> Tanılama bilgilerini ekle <span class="muted small">(kayıtlar ve durum; şifre veya anahtar içermez)</span></label>
       <label class="check"><input id="report-contact" type="checkbox"> Gerekirse benimle e-postayla iletişime geçilebilir</label>
       <div class="modal-actions">
@@ -367,7 +363,7 @@
   <!-- "Bir kez göster": the recording in progress, then its steps to read before they leave the computer. -->
   <div id="record-bar" class="record-bar" hidden>
     <span class="record-dot"></span><span>Wiqo izliyor</span><span id="record-time" class="muted small">0:00</span>
-    <span class="muted small">İşi bir kez baştan sona yap. Yazdığın tuşlar ve panodaki metin kaydedilmez.</span>
+    <span class="muted small">İşi bir kez baştan sona yap. Tuşlar ve pano kaydedilmez.</span>
     <span class="spacer"></span>
     <button id="record-cancel" class="link small">Vazgeç</button>
     <button id="record-stop" class="primary small">Bitir</button>
@@ -375,9 +371,9 @@
   <div id="record-review" class="modal" hidden>
     <form id="record-review-form" class="modal-card">
       <h2>Wiqo bunları gördü</h2>
-      <p class="muted small">Bu adımlar tarife çevrilmek için sunucuya gider; ekranın kendisi, yazdıkların ve dosyaların içeriği gitmez. İstemediğin satırı çıkar.</p>
+      <p class="muted small">Adımlar tarife çevrilmek için sunucuya gider; ekran, yazdıkların ve dosya içerikleri gitmez.</p>
       <ul id="record-steps" class="list record-steps"></ul>
-      <textarea id="record-note" rows="2" maxlength="400" placeholder="Bu iş ne için? (isteğe bağlı, ör. &quot;her ay faturayı indirip muhasebe klasörüne koyuyorum&quot;)"></textarea>
+      <textarea id="record-note" rows="2" maxlength="400" placeholder="Ne için? (isteğe bağlı)"></textarea>
       <p id="record-error" class="form-error" hidden></p>
       <div class="modal-actions">
         <span class="spacer"></span>
@@ -430,6 +426,7 @@
   <script src="app.js"></script>
   <script src="schema.generated.js"></script>
   <script src="uicards.js"></script>
+  <script src="cache.js"></script>
   <script src="chat.js"></script>
   <script src="projects.js"></script>
   <script src="assist.js"></script>

@@ -7,7 +7,9 @@
   const menu = $("access-menu");
 
   function show(full) {
-    $("access-label").textContent = full ? "Tam yetki" : "Sorarak";
+    // Only the unusual state is spelled out: "Sorarak" is a quiet lock, "Tam yetki" says so.
+    $("access-label").hidden = !full;
+    button.title = full ? "Erişim: Tam yetki" : "Erişim: Sorarak";
     button.classList.toggle("full", full);
     for (const item of menu.querySelectorAll("[data-access]")) item.classList.toggle("on", (item.dataset.access === "full") === full);
   }

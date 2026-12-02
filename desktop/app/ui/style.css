@@ -1297,3 +1297,17 @@ button.ui-list-row:hover { background: var(--fill); border-radius: 10px; }
 .ask-option:disabled { cursor: default; }
 .ask-input { resize: vertical; min-height: 38px; }
 .ask-other-given { padding: 4px 0; }
+
+/* ----- Home and composer, 2026-12: the empty chat is a logo, one line and at most three of the person's own things ----- */
+.chat-empty { margin-top: 18vh; gap: 18px; }
+.chat-empty h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; margin: 0; }
+.home-ideas { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.home-group { display: contents; }
+.home-idea { display: inline-flex; align-items: center; gap: 8px; max-width: 420px; padding: 7px 14px; border: 1px solid var(--line-soft); border-radius: 999px;
+  background: transparent; box-shadow: none; color: var(--text2); font-size: 13.5px; line-height: 1.3; transition: background .12s, color .12s; }
+.home-idea:hover { background: var(--fill); color: var(--ink); }
+.home-idea .sf { flex: none; opacity: .7; }
+.home-idea-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.access-button:not(.full) { color: var(--text3); }
+.chat-older { display: block; margin: 12px auto 0; padding: 5px 12px; border-radius: 999px; color: var(--text3); font-size: 12.5px; }
+.chat-older:hover { background: var(--fill); color: var(--ink); }

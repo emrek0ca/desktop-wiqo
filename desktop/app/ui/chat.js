@@ -79,14 +79,24 @@
   }
 
   async function loadConversations() {
+    const owner = syncAccount;
+    // The copy on this computer draws the list at once; the server's answer replaces it.
+    if (!conversations.length) {
+      const kept = await window.WiqoCache.get("conversations");
+      if (kept && owner === syncAccount && !conversations.length) { conversations = kept; renderList(); setTitle(); }
+    }
     try {
       const value = await invoke("chat_conversations");
+      if (owner !== syncAccount) return;
       conversations = value.conversations || [];
+      window.WiqoCache.set("conversations", conversations);
     } catch {
-      conversations = [];
+      if (owner !== syncAccount) return;
+      // Offline: the kept list stays rather than an empty sidebar.
     }
     renderList();
     setTitle();
+    renderHome();
   }
 
   function setTitle() {
@@ -114,6 +124,7 @@
     if (!refresh) {
       conversation = id;
       messages = [];
+      shownLimit = PAGE;
       remoteTask = null;
       remoteAgent = null;
       window.showSection("chat");
@@ -127,9 +138,30 @@
         members = new Map((opened.thread?.members || []).map((member) => [member.id, member.name]));
       } catch { /* the names are missing; the replies still show */ }
     }
+    if (!refresh) {
+      const kept = await window.WiqoCache.get(`messages:${id}`);
+      if (kept && conversation === id && owner === syncAccount && !messages.length) {
+        adopt(kept);
+        render(true);
+        setTitle();
+      }
+    }
     try {
       const value = await invoke("chat_messages", { conversation: id });
       if (conversation !== id || owner !== syncAccount || (refresh && turn)) return;
+      adopt(value);
+      window.WiqoCache.set(`messages:${id}`, { messages: value.messages || [] });
+    } catch (error) {
+      toast(String(error), "bad");
+    }
+    render(true);
+    setTitle();
+    if (latestSync) applyRunSync(latestSync, false);
+  }
+
+  /** The server's messages of the open conversation (or the copy kept of them), merged with what this window already shows. */
+  function adopt(value) {
+    {
       const transient = messages.filter(message => !message.serverId);
       messages = (value.messages || []).map((item) => {
         const role = item.role === "user" ? "user" : "assistant";
@@ -156,12 +188,7 @@
       for (const message of transient) {
         if (message.taskId && !messages.some(saved => saved.taskId === message.taskId && saved.role === message.role)) messages.push(message);
       }
-    } catch (error) {
-      toast(String(error), "bad");
     }
-    render(true);
-    setTitle();
-    if (latestSync) applyRunSync(latestSync, false);
   }
 
   function fresh() {
@@ -169,11 +196,38 @@
     conversation = uuid();
     remoteTask = null;
     messages = [];
+    shownLimit = PAGE;
     window.showSection("chat");
     render(true);
     renderList();
     setTitle();
     $("chat-input").focus();
+  }
+
+  // ----- home -----
+
+  // The empty chat offers at most three things, all the person's own: the last conversation to continue and two recipes (recipes.js). Someone with neither
+  // gets one example, so the screen is never a wall of cards.
+  function renderHome() {
+    const host = $("home-continue");
+    host.replaceChildren();
+    const last = conversations.find((item) => item.id !== conversation && (item.title || item.preview));
+    const recipes = $("recipe-ideas").childElementCount;
+    if (last) {
+      const chip = R.el("button", "home-idea");
+      chip.type = "button";
+      chip.append(window.WiqoIcons.icon("arrow.uturn.backward", 13), R.el("span", "home-idea-text", last.title || last.preview));
+      chip.title = "Devam et";
+      chip.onclick = () => open(last.id);
+      host.append(chip);
+    } else if (!recipes) {
+      const example = "Masaüstündeki PDF'leri bir klasörde topla";
+      const chip = R.el("button", "home-idea");
+      chip.type = "button";
+      chip.append(window.WiqoIcons.icon("sparkle", 13), R.el("span", "home-idea-text", example));
+      chip.onclick = () => compose(example);
+      host.append(chip);
+    }
   }
 
   // ----- messages -----
@@ -611,7 +665,10 @@
     const atBottom = scrollToEnd || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
     // The rows of the conversation stay in place; only the ones whose content changed redraw their changed parts (see assistantRow).
     const box = $("chat-messages");
-    const rows = messages.map(messageNode);
+    // A long conversation draws its last messages; scrolling to the top draws the ones before (showOlder).
+    const start = Math.max(0, messages.length - shownLimit);
+    $("chat-older").hidden = start === 0;
+    const rows = messages.slice(start).map(messageNode);
     rows.forEach((row, position) => { if (box.children[position] !== row) box.insertBefore(row, box.children[position] ?? null); });
     while (box.children.length > rows.length) box.lastElementChild.remove();
     $("chat-empty").hidden = messages.length > 0;
@@ -621,6 +678,20 @@
     if (atBottom) scroller.scrollTop = scroller.scrollHeight;
     renderSide();
   }
+
+  const PAGE = 40;
+  let shownLimit = PAGE;
+
+  function showOlder() {
+    if (messages.length <= shownLimit) return;
+    const scroller = $("chat-scroll");
+    const fromBottom = scroller.scrollHeight - scroller.scrollTop;
+    shownLimit += PAGE;
+    render();
+    scroller.scrollTop = scroller.scrollHeight - fromBottom;
+  }
+  $("chat-older").onclick = showOlder;
+  $("chat-scroll").addEventListener("scroll", () => { if ($("chat-scroll").scrollTop < 60 && !$("chat-older").hidden) showOlder(); }, { passive: true });
 
   // Streaming text re-renders at most once a frame.
   function queueRender() {
@@ -1043,7 +1114,7 @@
     renderAttachments();
   };
 
-  for (const idea of document.querySelectorAll(".idea")) idea.onclick = () => send(idea.textContent);
+  window.addEventListener("wiqo-home", renderHome);
   $("new-chat").onclick = fresh;
   $("search").addEventListener("input", renderList);
   window.addEventListener("wiqo-section", () => {
@@ -1055,6 +1126,7 @@
     const email = await invoke("chat_account");
     if (generation !== accountGeneration) return;
     syncAccount = email;
+    window.WiqoCache.account(email);
     if (email) loadConversations();
     if (email) offerInterrupted();
   }

@@ -189,8 +189,6 @@
   }
 
   input.addEventListener("input", refresh);
-  $("assist-chip-at").onclick = () => { input.value = "@"; input.dispatchEvent(new Event("input")); input.focus(); };
-  $("assist-chip-slash").onclick = () => { input.value = "/"; input.dispatchEvent(new Event("input")); input.focus(); };
   window.addEventListener("wiqo-signed-in", loadTeam);
   loadTeam();
 })();

@@ -397,6 +397,9 @@ pub struct Chat {
     local_tasks: Mutex<HashSet<std::path::PathBuf>>,
     account_changed: tokio::sync::Notify,
     verifier: Mutex<Option<String>>,
+    /// The last answer to each GET, with the server's version of it (ETag): asked again with that version, an unchanged answer comes back as an empty
+    /// 304 and is served from here, so reopening a conversation costs the server one count and no message reads. Cleared when the account changes.
+    fresh: Mutex<HashMap<String, (String, Value)>>,
 }
 
 fn rand_bytes() -> [u8; 32] {
@@ -425,7 +428,10 @@ impl Chat {
             http: reqwest::Client::builder()
                 .connect_timeout(Duration::from_secs(15))
                 .user_agent(concat!("wiqo-desktop/", env!("CARGO_PKG_VERSION")))
-                .default_headers(reqwest::header::HeaderMap::from_iter([(reqwest::header::HeaderName::from_static(wiqo_contract::SCHEMA_HEADER.0), reqwest::header::HeaderValue::from_static(wiqo_contract::SCHEMA_HEADER.1))]))
+                .default_headers(reqwest::header::HeaderMap::from_iter([(
+                    reqwest::header::HeaderName::from_static(wiqo_contract::SCHEMA_HEADER.0),
+                    reqwest::header::HeaderValue::from_static(wiqo_contract::SCHEMA_HEADER.1),
+                )]))
                 .build()
                 .unwrap_or_default(),
             discover_media: discover_media::DiscoverMedia::new(),
@@ -433,6 +439,7 @@ impl Chat {
             local_tasks: Mutex::new(HashSet::new()),
             account_changed: tokio::sync::Notify::new(),
             verifier: Mutex::new(None),
+            fresh: Mutex::new(HashMap::new()),
         }
     }
 
@@ -507,6 +514,7 @@ impl Chat {
             }
         }
         *current = account;
+        self.fresh.lock().expect("fresh lock").clear();
         self.account_changed.notify_waiters();
         Ok(())
     }
@@ -518,12 +526,21 @@ impl Chat {
         body: Option<Value>,
         token: Option<&str>,
     ) -> Result<Value> {
+        let get = method == reqwest::Method::GET;
+        let known = if get {
+            self.fresh.lock().expect("fresh lock").get(path).cloned()
+        } else {
+            None
+        };
         let mut request = self
             .http
             .request(method, format!("{}/{path}", self.server))
             .timeout(Duration::from_secs(30));
         if let Some(token) = token {
             request = request.bearer_auth(token);
+        }
+        if let Some((tag, _)) = &known {
+            request = request.header(reqwest::header::IF_NONE_MATCH, tag.as_str());
         }
         if let Some(body) = body {
             request = request.json(&body);
@@ -533,7 +550,32 @@ impl Chat {
             .await
             .map_err(|_| anyhow!("Sunucuya ulaşılamadı; internet bağlantını kontrol et."))?;
         let status = response.status();
+        if status == reqwest::StatusCode::NOT_MODIFIED {
+            if let Some((_, value)) = known {
+                return Ok(value);
+            }
+        }
+        let tag = response
+            .headers()
+            .get(reqwest::header::ETAG)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
         let value: Value = response.json().await.unwrap_or(Value::Null);
+        if get && status.is_success() {
+            let mut fresh = self.fresh.lock().expect("fresh lock");
+            match tag {
+                Some(tag) => {
+                    // Lists and the conversations opened lately; past 200 answers it starts over rather than keep every conversation in memory.
+                    if fresh.len() >= 200 {
+                        fresh.clear();
+                    }
+                    fresh.insert(path.to_string(), (tag, value.clone()));
+                }
+                None => {
+                    fresh.remove(path);
+                }
+            }
+        }
         if status.as_u16() == 401 && token.is_some() {
             let _ = self.store(None, token);
             bail!("Oturumun sona erdi; yeniden giriş yap.");

@@ -87,14 +87,15 @@
   function renderIdeas() {
     const host = $("recipe-ideas");
     host.replaceChildren();
-    for (const recipe of recipes.slice(0, 3)) {
+    // The home screen shows two of the person's own recipes, next to "continue" (chat.js renderHome).
+    for (const recipe of recipes.slice(0, 2)) {
       const chip = document.createElement("button");
-      chip.className = "idea recipe-idea";
+      chip.className = "home-idea";
       chip.append(icon(recipe.icon || "sparkle", 14), document.createTextNode(recipe.name));
       chip.onclick = () => use(recipe);
       host.append(chip);
     }
-    host.hidden = recipes.length === 0;
+    window.dispatchEvent(new Event("wiqo-home"));
   }
 
   async function load() {
