@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Wiqo wire schema",
-  "x-wiqo-schema-version": "1.1.0",
+  "x-wiqo-schema-version": "1.3.0",
   "$defs": {
     "JsonObject": {
       "type": "object",
@@ -534,6 +534,55 @@
         "type",
         "id",
         "approved"
+      ],
+      "additionalProperties": false
+    },
+    "SpokenReactionKind": {
+      "type": "string",
+      "enum": [
+        "laugh",
+        "chuckle",
+        "surprise",
+        "delight",
+        "sympathy",
+        "thinking",
+        "agree"
+      ]
+    },
+    "SpokenReaction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/SpokenReactionKind"
+        },
+        "intensity": {
+          "type": "string",
+          "enum": [
+            "low",
+            "high"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "intensity"
+      ],
+      "additionalProperties": false
+    },
+    "ReactionEvent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "reaction"
+        },
+        "reaction": {
+          "$ref": "#/$defs/SpokenReaction"
+        }
+      },
+      "required": [
+        "type",
+        "reaction"
       ],
       "additionalProperties": false
     },
@@ -2175,6 +2224,9 @@
         },
         {
           "$ref": "#/$defs/UiPatchEvent"
+        },
+        {
+          "$ref": "#/$defs/ReactionEvent"
         }
       ]
     },
@@ -2453,6 +2505,289 @@
       ],
       "additionalProperties": false,
       "description": "What the activity list shows: runs that wait for the person, runs that are due, and the recent ones."
+    },
+    "LiveStatus": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "waiting",
+        "asking",
+        "offline",
+        "paused",
+        "done",
+        "failed",
+        "cancelled",
+        "unknown"
+      ]
+    },
+    "LiveAction": {
+      "type": "string",
+      "enum": [
+        "open",
+        "approve",
+        "deny",
+        "stop",
+        "reply",
+        "snooze",
+        "retry",
+        "pause"
+      ]
+    },
+    "LiveStep": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "running",
+            "done",
+            "failed",
+            "skipped"
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "LiveResult": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "file",
+            "site",
+            "document",
+            "text",
+            "link"
+          ]
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "LiveSurface": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/RunKind"
+        },
+        "role": {
+          "$ref": "#/$defs/Persona"
+        },
+        "status": {
+          "$ref": "#/$defs/LiveStatus"
+        },
+        "title": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "total": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "phase": {
+          "$ref": "#/$defs/ActivityPhase"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LiveStep"
+          }
+        },
+        "startedAt": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "etaAt": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "question": {
+          "type": "string"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LiveAction"
+          }
+        },
+        "actionToken": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/LiveResult"
+        },
+        "link": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "kind",
+        "role",
+        "status",
+        "title",
+        "detail",
+        "step",
+        "total",
+        "startedAt",
+        "actions",
+        "link",
+        "seq"
+      ],
+      "additionalProperties": false
+    },
+    "PushLevel": {
+      "type": "string",
+      "enum": [
+        "passive",
+        "active",
+        "time_sensitive"
+      ]
+    },
+    "PushKind": {
+      "type": "string",
+      "enum": [
+        "run",
+        "approval",
+        "question",
+        "result",
+        "automation",
+        "reminder",
+        "social",
+        "delivery",
+        "event",
+        "project"
+      ]
+    },
+    "PushEnvelope": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/PushKind"
+        },
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "collapseId": {
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/PushLevel"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LiveAction"
+          }
+        },
+        "runId": {
+          "type": "string"
+        },
+        "approvalId": {
+          "type": "string"
+        },
+        "conversationId": {
+          "type": "string"
+        },
+        "actionToken": {
+          "type": "string"
+        },
+        "imageUrl": {
+          "type": "string"
+        },
+        "link": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "kind",
+        "title",
+        "body",
+        "group",
+        "collapseId",
+        "level",
+        "actions",
+        "link"
+      ],
+      "additionalProperties": false
+    },
+    "LiveActionRequest": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 2000
+        },
+        "action": {
+          "$ref": "#/$defs/LiveAction"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 1500
+        }
+      },
+      "required": [
+        "token",
+        "action"
+      ],
+      "additionalProperties": false
     },
     "RunSyncCopilot": {
       "type": "object",

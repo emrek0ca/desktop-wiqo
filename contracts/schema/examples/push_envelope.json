@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "kind": "question",
+  "title": "Site taslağı",
+  "subtitle": "Sorusu var",
+  "body": "Hangi renkleri kullanayım?",
+  "group": "wiqo-runs",
+  "collapseId": "run-agent_task:12",
+  "level": "time_sensitive",
+  "actions": [
+    "reply",
+    "open"
+  ],
+  "runId": "agent_task:12",
+  "conversationId": "chat-1",
+  "actionToken": "live.example.token.value",
+  "link": "wiqo://home?conversationId=chat-1"
+}

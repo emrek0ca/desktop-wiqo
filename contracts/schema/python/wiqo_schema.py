@@ -6,7 +6,7 @@ try:
 except ImportError:  # Python < 3.11
     from typing_extensions import NotRequired  # type: ignore
 
-SCHEMA_VERSION = "1.1.0"
+SCHEMA_VERSION = "1.3.0"
 
 JsonObject = Dict[str, Any]
 
@@ -150,6 +150,20 @@ PcApprovalSettledEvent = TypedDict("PcApprovalSettledEvent", {
     "id": str,
     "approved": bool,
     "timedOut": NotRequired[bool],
+})
+
+SpokenReactionKind = Literal["laugh", "chuckle", "surprise", "delight", "sympathy", "thinking", "agree"]
+
+SpokenReactionIntensity = Literal["low", "high"]
+
+SpokenReaction = TypedDict("SpokenReaction", {
+    "kind": "SpokenReactionKind",
+    "intensity": "SpokenReactionIntensity",
+})
+
+ReactionEvent = TypedDict("ReactionEvent", {
+    "type": Literal["reaction"],
+    "reaction": "SpokenReaction",
 })
 
 AgentRunOutcomeState = Literal["done", "failed", "cancelled", "paused", "unknown"]
@@ -524,7 +538,7 @@ DoneEvent = TypedDict("DoneEvent", {
     "ask": NotRequired["AskSet"],
 })
 
-StreamEvent = Union["DeltaEvent", "ResetEvent", "NoteEvent", "ThinkingEvent", "StatusEvent", "ActivityEvent", "StepUpdateEvent", "WidgetUpdateEvent", "ConfirmationNeededEvent", "UsageEvent", "ErrorEvent", "LocationRequiredEvent", "PcApprovalSettledEvent", "DoneEvent", "UiDocEvent", "UiPatchEvent"]
+StreamEvent = Union["DeltaEvent", "ResetEvent", "NoteEvent", "ThinkingEvent", "StatusEvent", "ActivityEvent", "StepUpdateEvent", "WidgetUpdateEvent", "ConfirmationNeededEvent", "UsageEvent", "ErrorEvent", "LocationRequiredEvent", "PcApprovalSettledEvent", "DoneEvent", "UiDocEvent", "UiPatchEvent", "ReactionEvent"]
 
 RunKind = Literal["chat", "task", "automation", "device", "project", "act"]
 
@@ -599,6 +613,75 @@ RunFeed = TypedDict("RunFeed", {
     "needsAttention": List["Run"],
     "upcoming": List["Run"],
     "recent": List["Run"],
+})
+
+LiveStatus = Literal["queued", "running", "waiting", "asking", "offline", "paused", "done", "failed", "cancelled", "unknown"]
+
+LiveAction = Literal["open", "approve", "deny", "stop", "reply", "snooze", "retry", "pause"]
+
+LiveStepState = Literal["pending", "running", "done", "failed", "skipped"]
+
+LiveStep = TypedDict("LiveStep", {
+    "title": str,
+    "state": "LiveStepState",
+})
+
+LiveResultKind = Literal["file", "site", "document", "text", "link"]
+
+LiveResult = TypedDict("LiveResult", {
+    "title": str,
+    "kind": "LiveResultKind",
+    "url": NotRequired[str],
+})
+
+LiveSurface = TypedDict("LiveSurface", {
+    "v": Literal[1],
+    "id": str,
+    "kind": "RunKind",
+    "role": "Persona",
+    "status": "LiveStatus",
+    "title": str,
+    "detail": str,
+    "step": int,
+    "total": int,
+    "phase": NotRequired["ActivityPhase"],
+    "steps": NotRequired[List["LiveStep"]],
+    "startedAt": int,
+    "etaAt": NotRequired[int],
+    "question": NotRequired[str],
+    "actions": List["LiveAction"],
+    "actionToken": NotRequired[str],
+    "result": NotRequired["LiveResult"],
+    "link": str,
+    "seq": int,
+})
+
+PushLevel = Literal["passive", "active", "time_sensitive"]
+
+PushKind = Literal["run", "approval", "question", "result", "automation", "reminder", "social", "delivery", "event", "project"]
+
+PushEnvelope = TypedDict("PushEnvelope", {
+    "v": Literal[1],
+    "kind": "PushKind",
+    "title": str,
+    "subtitle": NotRequired[str],
+    "body": str,
+    "group": str,
+    "collapseId": str,
+    "level": "PushLevel",
+    "actions": List["LiveAction"],
+    "runId": NotRequired[str],
+    "approvalId": NotRequired[str],
+    "conversationId": NotRequired[str],
+    "actionToken": NotRequired[str],
+    "imageUrl": NotRequired[str],
+    "link": str,
+})
+
+LiveActionRequest = TypedDict("LiveActionRequest", {
+    "token": str,
+    "action": "LiveAction",
+    "text": NotRequired[str],
 })
 
 RunSyncCopilot = TypedDict("RunSyncCopilot", {

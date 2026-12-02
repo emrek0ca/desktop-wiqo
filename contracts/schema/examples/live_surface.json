@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "agent_task:12",
+  "kind": "task",
+  "role": "research",
+  "status": "running",
+  "title": "Yapay zekâ raporu",
+  "detail": "Kaynaklar okunuyor",
+  "step": 2,
+  "total": 5,
+  "phase": "tool",
+  "steps": [
+    {
+      "title": "Konu planlandı",
+      "state": "done"
+    },
+    {
+      "title": "Kaynaklar okunuyor",
+      "state": "running"
+    }
+  ],
+  "startedAt": 1796112929,
+  "etaAt": 1796113229,
+  "actions": [
+    "stop",
+    "open"
+  ],
+  "actionToken": "live.example.token.value",
+  "link": "wiqo://home?conversationId=chat-1",
+  "seq": 3
+}

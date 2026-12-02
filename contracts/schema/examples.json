@@ -68,6 +68,26 @@
     "type": "ExecutionJournalEntry"
   },
   {
+    "file": "schema/examples/live_surface.json",
+    "type": "LiveSurface"
+  },
+  {
+    "file": "schema/examples/live_surface_waiting.json",
+    "type": "LiveSurface"
+  },
+  {
+    "file": "schema/examples/push_envelope.json",
+    "type": "PushEnvelope"
+  },
+  {
+    "file": "schema/examples/live_action.json",
+    "type": "LiveActionRequest"
+  },
+  {
+    "file": "schema/examples/reaction_event.json",
+    "type": "ReactionEvent"
+  },
+  {
     "file": "schema/examples/sync_delta.json",
     "type": "RunSyncEvent"
   },

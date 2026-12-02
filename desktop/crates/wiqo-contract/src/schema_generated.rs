@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The contract version these types were generated from (src/schema/wire.ts SCHEMA_VERSION).
-pub const SCHEMA_VERSION: &str = "1.1.0";
+pub const SCHEMA_VERSION: &str = "1.3.0";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StepStatus {
@@ -317,6 +317,49 @@ pub struct PcApprovalSettledEvent {
     pub approved: bool,
     #[serde(rename = "timedOut", default, skip_serializing_if = "Option::is_none")]
     pub timed_out: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpokenReactionKind {
+    #[serde(rename = "laugh")]
+    Laugh,
+    #[serde(rename = "chuckle")]
+    Chuckle,
+    #[serde(rename = "surprise")]
+    Surprise,
+    #[serde(rename = "delight")]
+    Delight,
+    #[serde(rename = "sympathy")]
+    Sympathy,
+    #[serde(rename = "thinking")]
+    Thinking,
+    #[serde(rename = "agree")]
+    Agree,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpokenReactionIntensity {
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "high")]
+    High,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpokenReaction {
+    pub kind: SpokenReactionKind,
+    pub intensity: SpokenReactionIntensity,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReactionEvent {
+    pub reaction: SpokenReaction,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1132,6 +1175,8 @@ pub enum StreamEvent {
     Ui(UiDocEvent),
     #[serde(rename = "ui_patch")]
     UiPatch(UiPatchEvent),
+    #[serde(rename = "reaction")]
+    Reaction(ReactionEvent),
     /// An event of a kind a newer server sends: ignored.
     #[serde(other)]
     Unknown,
@@ -1346,6 +1391,208 @@ pub struct RunFeed {
     pub needs_attention: Vec<Run>,
     pub upcoming: Vec<Run>,
     pub recent: Vec<Run>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LiveStatus {
+    #[serde(rename = "queued")]
+    Queued,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "asking")]
+    Asking,
+    #[serde(rename = "offline")]
+    Offline,
+    #[serde(rename = "paused")]
+    Paused,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "cancelled")]
+    Cancelled,
+    #[serde(rename = "unknown")]
+    Unknown,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LiveAction {
+    #[serde(rename = "open")]
+    Open,
+    #[serde(rename = "approve")]
+    Approve,
+    #[serde(rename = "deny")]
+    Deny,
+    #[serde(rename = "stop")]
+    Stop,
+    #[serde(rename = "reply")]
+    Reply,
+    #[serde(rename = "snooze")]
+    Snooze,
+    #[serde(rename = "retry")]
+    Retry,
+    #[serde(rename = "pause")]
+    Pause,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LiveStepState {
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "skipped")]
+    Skipped,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveStep {
+    pub title: String,
+    pub state: LiveStepState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LiveResultKind {
+    #[serde(rename = "file")]
+    File,
+    #[serde(rename = "site")]
+    Site,
+    #[serde(rename = "document")]
+    Document,
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "link")]
+    Link,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveResult {
+    pub title: String,
+    pub kind: LiveResultKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveSurface {
+    pub v: i64,
+    pub id: String,
+    pub kind: RunKind,
+    pub role: Persona,
+    pub status: LiveStatus,
+    pub title: String,
+    pub detail: String,
+    pub step: i64,
+    pub total: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<ActivityPhase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<LiveStep>>,
+    #[serde(rename = "startedAt")]
+    pub started_at: i64,
+    #[serde(rename = "etaAt", default, skip_serializing_if = "Option::is_none")]
+    pub eta_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<String>,
+    pub actions: Vec<LiveAction>,
+    #[serde(rename = "actionToken", default, skip_serializing_if = "Option::is_none")]
+    pub action_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<LiveResult>,
+    pub link: String,
+    pub seq: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PushLevel {
+    #[serde(rename = "passive")]
+    Passive,
+    #[serde(rename = "active")]
+    Active,
+    #[serde(rename = "time_sensitive")]
+    TimeSensitive,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PushKind {
+    #[serde(rename = "run")]
+    Run,
+    #[serde(rename = "approval")]
+    Approval,
+    #[serde(rename = "question")]
+    Question,
+    #[serde(rename = "result")]
+    Result,
+    #[serde(rename = "automation")]
+    Automation,
+    #[serde(rename = "reminder")]
+    Reminder,
+    #[serde(rename = "social")]
+    Social,
+    #[serde(rename = "delivery")]
+    Delivery,
+    #[serde(rename = "event")]
+    Event,
+    #[serde(rename = "project")]
+    Project,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PushEnvelope {
+    pub v: i64,
+    pub kind: PushKind,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    pub body: String,
+    pub group: String,
+    #[serde(rename = "collapseId")]
+    pub collapse_id: String,
+    pub level: PushLevel,
+    pub actions: Vec<LiveAction>,
+    #[serde(rename = "runId", default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    #[serde(rename = "approvalId", default, skip_serializing_if = "Option::is_none")]
+    pub approval_id: Option<String>,
+    #[serde(rename = "conversationId", default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(rename = "actionToken", default, skip_serializing_if = "Option::is_none")]
+    pub action_token: Option<String>,
+    #[serde(rename = "imageUrl", default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+    pub link: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveActionRequest {
+    pub token: String,
+    pub action: LiveAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -5550,6 +5797,10 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "ErrorEvent" => serde_json::from_str::<ErrorEvent>(text).map(|_| true),
         "LocationRequiredEvent" => serde_json::from_str::<LocationRequiredEvent>(text).map(|_| true),
         "PcApprovalSettledEvent" => serde_json::from_str::<PcApprovalSettledEvent>(text).map(|_| true),
+        "SpokenReactionKind" => serde_json::from_str::<SpokenReactionKind>(text).map(|_| true),
+        "SpokenReactionIntensity" => serde_json::from_str::<SpokenReactionIntensity>(text).map(|_| true),
+        "SpokenReaction" => serde_json::from_str::<SpokenReaction>(text).map(|_| true),
+        "ReactionEvent" => serde_json::from_str::<ReactionEvent>(text).map(|_| true),
         "AgentRunOutcomeState" => serde_json::from_str::<AgentRunOutcomeState>(text).map(|_| true),
         "AgentRunOutcome" => serde_json::from_str::<AgentRunOutcome>(text).map(|_| true),
         "AgentRunSentFile" => serde_json::from_str::<AgentRunSentFile>(text).map(|_| true),
@@ -5623,6 +5874,17 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "RunRef" => serde_json::from_str::<RunRef>(text).map(|_| true),
         "Run" => serde_json::from_str::<Run>(text).map(|_| true),
         "RunFeed" => serde_json::from_str::<RunFeed>(text).map(|_| true),
+        "LiveStatus" => serde_json::from_str::<LiveStatus>(text).map(|_| true),
+        "LiveAction" => serde_json::from_str::<LiveAction>(text).map(|_| true),
+        "LiveStepState" => serde_json::from_str::<LiveStepState>(text).map(|_| true),
+        "LiveStep" => serde_json::from_str::<LiveStep>(text).map(|_| true),
+        "LiveResultKind" => serde_json::from_str::<LiveResultKind>(text).map(|_| true),
+        "LiveResult" => serde_json::from_str::<LiveResult>(text).map(|_| true),
+        "LiveSurface" => serde_json::from_str::<LiveSurface>(text).map(|_| true),
+        "PushLevel" => serde_json::from_str::<PushLevel>(text).map(|_| true),
+        "PushKind" => serde_json::from_str::<PushKind>(text).map(|_| true),
+        "PushEnvelope" => serde_json::from_str::<PushEnvelope>(text).map(|_| true),
+        "LiveActionRequest" => serde_json::from_str::<LiveActionRequest>(text).map(|_| true),
         "RunSyncCopilot" => serde_json::from_str::<RunSyncCopilot>(text).map(|_| true),
         "SyncedReply" => serde_json::from_str::<SyncedReply>(text).map(|_| true),
         "SyncedRequest" => serde_json::from_str::<SyncedRequest>(text).map(|_| true),

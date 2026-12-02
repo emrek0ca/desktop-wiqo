@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "id": "request:6f0c2b1e-0d4a-4d55-9b0e-0a1c7a5f2e10",
+  "kind": "device",
+  "role": "execution",
+  "status": "waiting",
+  "title": "Kendime e-posta at",
+  "detail": "Onayını bekliyor: E-posta gönder",
+  "step": 1,
+  "total": 2,
+  "startedAt": 1796112929,
+  "actions": [
+    "approve",
+    "deny",
+    "open"
+  ],
+  "actionToken": "live.example.token.value",
+  "link": "wiqo://home?conversationId=chat-1",
+  "seq": 5
+}
