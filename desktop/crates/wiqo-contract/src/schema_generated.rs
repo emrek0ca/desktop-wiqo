@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The contract version these types were generated from (src/schema/wire.ts SCHEMA_VERSION).
-pub const SCHEMA_VERSION: &str = "1.3.0";
+pub const SCHEMA_VERSION: &str = "1.4.0";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StepStatus {
@@ -3382,6 +3382,198 @@ pub struct DiscoverCoverQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GitFileKind {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "image")]
+    Image,
+    #[serde(rename = "binary")]
+    Binary,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GitProblemReason {
+    #[serde(rename = "too_big")]
+    TooBig,
+    #[serde(rename = "not_text")]
+    NotText,
+    #[serde(rename = "invalid_path")]
+    InvalidPath,
+    #[serde(rename = "secret")]
+    Secret,
+    #[serde(rename = "missing")]
+    Missing,
+    #[serde(rename = "too_many")]
+    TooMany,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitProblem {
+    pub path: String,
+    pub reason: GitProblemReason,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitTreeEntry {
+    pub path: String,
+    pub sha: String,
+    pub size: i64,
+    pub kind: GitFileKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitLoadedFile {
+    pub path: String,
+    pub sha: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitRepoOpen {
+    pub owner: String,
+    pub repo: String,
+    pub branch: String,
+    #[serde(rename = "defaultBranch")]
+    pub default_branch: String,
+    #[serde(rename = "isPrivate")]
+    pub is_private: bool,
+    #[serde(rename = "headSha")]
+    pub head_sha: String,
+    pub url: String,
+    pub entries: Vec<GitTreeEntry>,
+    pub files: Vec<GitLoadedFile>,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitFiles {
+    pub files: Vec<GitLoadedFile>,
+    pub problems: Vec<GitProblem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitFileView {
+    pub path: String,
+    pub sha: String,
+    pub size: i64,
+    pub kind: GitFileKind,
+    pub content: Option<String>,
+    pub link: Option<String>,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitRelevant {
+    pub paths: Vec<String>,
+    pub files: Vec<GitLoadedFile>,
+    pub problems: Vec<GitProblem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitPushResult {
+    pub sha: String,
+    pub url: String,
+    pub branch: String,
+    pub created: bool,
+    pub upstream: Vec<String>,
+    pub problems: Vec<GitProblem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitPullRequest {
+    pub number: i64,
+    pub url: String,
+    pub title: String,
+    pub created: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GitCheckState {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "passed")]
+    Passed,
+    #[serde(rename = "failed")]
+    Failed,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitCheckFailure {
+    pub job: String,
+    pub step: String,
+    pub log: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitCheck {
+    pub state: GitCheckState,
+    pub sha: String,
+    pub url: Option<String>,
+    #[serde(rename = "canSetUp")]
+    pub can_set_up: bool,
+    pub failures: Vec<GitCheckFailure>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GitPreviewKind {
+    #[serde(rename = "pages")]
+    Pages,
+    #[serde(rename = "codespace")]
+    Codespace,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GitPreviewState {
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "needs_consent")]
+    NeedsConsent,
+    #[serde(rename = "needs_permission")]
+    NeedsPermission,
+    #[serde(rename = "building")]
+    Building,
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "failed")]
+    Failed,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitPreview {
+    pub kind: Option<GitPreviewKind>,
+    pub state: GitPreviewState,
+    pub message: String,
+    pub url: Option<String>,
+    #[serde(rename = "runUrl")]
+    pub run_url: Option<String>,
+    pub adds: Vec<String>,
+    #[serde(rename = "isPublic")]
+    pub is_public: bool,
+    pub alternative: Option<GitPreviewKind>,
+    pub commit: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UiTone {
     #[serde(rename = "default")]
     Default,
@@ -6028,6 +6220,23 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "DiscoverNoticesQuery" => serde_json::from_str::<DiscoverNoticesQuery>(text).map(|_| true),
         "DiscoverPeopleQuery" => serde_json::from_str::<DiscoverPeopleQuery>(text).map(|_| true),
         "DiscoverCoverQuery" => serde_json::from_str::<DiscoverCoverQuery>(text).map(|_| true),
+        "GitFileKind" => serde_json::from_str::<GitFileKind>(text).map(|_| true),
+        "GitProblemReason" => serde_json::from_str::<GitProblemReason>(text).map(|_| true),
+        "GitProblem" => serde_json::from_str::<GitProblem>(text).map(|_| true),
+        "GitTreeEntry" => serde_json::from_str::<GitTreeEntry>(text).map(|_| true),
+        "GitLoadedFile" => serde_json::from_str::<GitLoadedFile>(text).map(|_| true),
+        "GitRepoOpen" => serde_json::from_str::<GitRepoOpen>(text).map(|_| true),
+        "GitFiles" => serde_json::from_str::<GitFiles>(text).map(|_| true),
+        "GitFileView" => serde_json::from_str::<GitFileView>(text).map(|_| true),
+        "GitRelevant" => serde_json::from_str::<GitRelevant>(text).map(|_| true),
+        "GitPushResult" => serde_json::from_str::<GitPushResult>(text).map(|_| true),
+        "GitPullRequest" => serde_json::from_str::<GitPullRequest>(text).map(|_| true),
+        "GitCheckState" => serde_json::from_str::<GitCheckState>(text).map(|_| true),
+        "GitCheckFailure" => serde_json::from_str::<GitCheckFailure>(text).map(|_| true),
+        "GitCheck" => serde_json::from_str::<GitCheck>(text).map(|_| true),
+        "GitPreviewKind" => serde_json::from_str::<GitPreviewKind>(text).map(|_| true),
+        "GitPreviewState" => serde_json::from_str::<GitPreviewState>(text).map(|_| true),
+        "GitPreview" => serde_json::from_str::<GitPreview>(text).map(|_| true),
         "UiTone" => serde_json::from_str::<UiTone>(text).map(|_| true),
         "UiSize" => serde_json::from_str::<UiSize>(text).map(|_| true),
         "UiAlign" => serde_json::from_str::<UiAlign>(text).map(|_| true),

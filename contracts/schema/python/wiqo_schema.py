@@ -6,7 +6,7 @@ try:
 except ImportError:  # Python < 3.11
     from typing_extensions import NotRequired  # type: ignore
 
-SCHEMA_VERSION = "1.3.0"
+SCHEMA_VERSION = "1.4.0"
 
 JsonObject = Dict[str, Any]
 
@@ -1685,6 +1685,111 @@ DiscoverPeopleQuery = TypedDict("DiscoverPeopleQuery", {
 
 DiscoverCoverQuery = TypedDict("DiscoverCoverQuery", {
     "page": NotRequired[str],
+})
+
+GitFileKind = Literal["text", "image", "binary"]
+
+GitProblemReason = Literal["too_big", "not_text", "invalid_path", "secret", "missing", "too_many", "unavailable"]
+
+GitProblem = TypedDict("GitProblem", {
+    "path": str,
+    "reason": "GitProblemReason",
+    "message": str,
+})
+
+GitTreeEntry = TypedDict("GitTreeEntry", {
+    "path": str,
+    "sha": str,
+    "size": int,
+    "kind": "GitFileKind",
+})
+
+GitLoadedFile = TypedDict("GitLoadedFile", {
+    "path": str,
+    "sha": str,
+    "content": str,
+})
+
+GitRepoOpen = TypedDict("GitRepoOpen", {
+    "owner": str,
+    "repo": str,
+    "branch": str,
+    "defaultBranch": str,
+    "isPrivate": bool,
+    "headSha": str,
+    "url": str,
+    "entries": List["GitTreeEntry"],
+    "files": List["GitLoadedFile"],
+    "truncated": bool,
+})
+
+GitFiles = TypedDict("GitFiles", {
+    "files": List["GitLoadedFile"],
+    "problems": List["GitProblem"],
+})
+
+GitFileView = TypedDict("GitFileView", {
+    "path": str,
+    "sha": str,
+    "size": int,
+    "kind": "GitFileKind",
+    "content": Optional[str],
+    "link": Optional[str],
+    "url": str,
+})
+
+GitRelevant = TypedDict("GitRelevant", {
+    "paths": List[str],
+    "files": List["GitLoadedFile"],
+    "problems": List["GitProblem"],
+})
+
+GitPushResult = TypedDict("GitPushResult", {
+    "sha": str,
+    "url": str,
+    "branch": str,
+    "created": bool,
+    "upstream": List[str],
+    "problems": List["GitProblem"],
+})
+
+GitPullRequest = TypedDict("GitPullRequest", {
+    "number": int,
+    "url": str,
+    "title": str,
+    "created": bool,
+})
+
+GitCheckState = Literal["none", "running", "passed", "failed"]
+
+GitCheckFailure = TypedDict("GitCheckFailure", {
+    "job": str,
+    "step": str,
+    "log": str,
+})
+
+GitCheck = TypedDict("GitCheck", {
+    "state": "GitCheckState",
+    "sha": str,
+    "url": Optional[str],
+    "canSetUp": bool,
+    "failures": List["GitCheckFailure"],
+})
+
+GitPreviewKind = Literal["pages", "codespace"]
+
+GitPreviewState = Literal["unavailable", "needs_consent", "needs_permission", "building", "ready", "failed"]
+
+GitPreview = TypedDict("GitPreview", {
+    "kind": Optional["GitPreviewKind"],
+    "state": "GitPreviewState",
+    "message": str,
+    "url": Optional[str],
+    "runUrl": Optional[str],
+    "adds": List[str],
+    "isPublic": bool,
+    "alternative": Optional["GitPreviewKind"],
+    "commit": Optional[str],
 })
 
 UiTone = Literal["default", "muted", "accent", "success", "warning", "danger", "info"]

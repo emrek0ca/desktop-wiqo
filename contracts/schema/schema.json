@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Wiqo wire schema",
-  "x-wiqo-schema-version": "1.3.0",
+  "x-wiqo-schema-version": "1.4.0",
   "$defs": {
     "JsonObject": {
       "type": "object",
@@ -7249,6 +7249,456 @@
           "type": "string"
         }
       },
+      "additionalProperties": false
+    },
+    "GitFileKind": {
+      "type": "string",
+      "enum": [
+        "text",
+        "image",
+        "binary"
+      ]
+    },
+    "GitProblemReason": {
+      "type": "string",
+      "enum": [
+        "too_big",
+        "not_text",
+        "invalid_path",
+        "secret",
+        "missing",
+        "too_many",
+        "unavailable"
+      ]
+    },
+    "GitProblem": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/GitProblemReason"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "reason",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "GitTreeEntry": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "kind": {
+          "$ref": "#/$defs/GitFileKind"
+        }
+      },
+      "required": [
+        "path",
+        "sha",
+        "size",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "GitLoadedFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "GitRepoOpen": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "defaultBranch": {
+          "type": "string"
+        },
+        "isPrivate": {
+          "type": "boolean"
+        },
+        "headSha": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GitTreeEntry"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GitLoadedFile"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "owner",
+        "repo",
+        "branch",
+        "defaultBranch",
+        "isPrivate",
+        "headSha",
+        "url",
+        "entries",
+        "files",
+        "truncated"
+      ],
+      "additionalProperties": false
+    },
+    "GitFiles": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GitLoadedFile"
+          }
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GitProblem"
+          }
+        }
+      },
+      "required": [
+        "files",
+        "problems"
+      ],
+      "additionalProperties": false
+    },
+    "GitFileView": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "kind": {
+          "$ref": "#/$defs/GitFileKind"
+        },
+        "content": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha",
+        "size",
+        "kind",
+        "content",
+        "link",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "GitRelevant": {
+      "type": "object",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GitLoadedFile"
+          }
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GitProblem"
+          }
+        }
+      },
+      "required": [
+        "paths",
+        "files",
+        "problems"
+      ],
+      "additionalProperties": false
+    },
+    "GitPushResult": {
+      "type": "object",
+      "properties": {
+        "sha": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "created": {
+          "type": "boolean"
+        },
+        "upstream": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GitProblem"
+          }
+        }
+      },
+      "required": [
+        "sha",
+        "url",
+        "branch",
+        "created",
+        "upstream",
+        "problems"
+      ],
+      "additionalProperties": false
+    },
+    "GitPullRequest": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "url": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "created": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "number",
+        "url",
+        "title",
+        "created"
+      ],
+      "additionalProperties": false
+    },
+    "GitCheckState": {
+      "type": "string",
+      "enum": [
+        "none",
+        "running",
+        "passed",
+        "failed"
+      ]
+    },
+    "GitCheckFailure": {
+      "type": "object",
+      "properties": {
+        "job": {
+          "type": "string"
+        },
+        "step": {
+          "type": "string"
+        },
+        "log": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job",
+        "step",
+        "log"
+      ],
+      "additionalProperties": false
+    },
+    "GitCheck": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/GitCheckState"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "canSetUp": {
+          "type": "boolean"
+        },
+        "failures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GitCheckFailure"
+          }
+        }
+      },
+      "required": [
+        "state",
+        "sha",
+        "url",
+        "canSetUp",
+        "failures"
+      ],
+      "additionalProperties": false
+    },
+    "GitPreviewKind": {
+      "type": "string",
+      "enum": [
+        "pages",
+        "codespace"
+      ]
+    },
+    "GitPreviewState": {
+      "type": "string",
+      "enum": [
+        "unavailable",
+        "needs_consent",
+        "needs_permission",
+        "building",
+        "ready",
+        "failed"
+      ]
+    },
+    "GitPreview": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitPreviewKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/GitPreviewState"
+        },
+        "message": {
+          "type": "string"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "adds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "alternative": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitPreviewKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "state",
+        "message",
+        "url",
+        "runUrl",
+        "adds",
+        "isPublic",
+        "alternative",
+        "commit"
+      ],
       "additionalProperties": false
     },
     "UiTone": {
