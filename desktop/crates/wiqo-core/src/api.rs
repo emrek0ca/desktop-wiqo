@@ -38,6 +38,9 @@ pub struct Claim {
     pub pairing_id: String,
     pub phone: ClaimPhone,
     pub pairing_token: String,
+    /// The phone's X25519 public key, when its app sets up an end-to-end key at pairing.
+    #[serde(default)]
+    pub phone_key: Option<String>,
     pub device_access_token: String,
     pub device_refresh_token: String,
 }

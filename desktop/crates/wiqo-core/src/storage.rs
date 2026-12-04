@@ -178,6 +178,9 @@ pub struct PairedPhone {
     pub name: String,
     pub platform: String,
     pub token: String,
+    /// The end-to-end key shared with this phone (wiqo_contract::e2e), when the pairing set one up; kept in the keychain like the token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e2e: Option<String>,
 }
 
 pub struct PairedPhones {
@@ -212,10 +215,13 @@ impl PairedPhones {
             || vault
                 .update(|secrets| secrets.phone_tokens.extend(found.clone()))
                 .is_ok();
-        let tokens = vault.load().phone_tokens;
+        let secrets = vault.load();
         for phone in &mut phones {
-            if let Some(token) = tokens.get(&phone.pairing_id) {
+            if let Some(token) = secrets.phone_tokens.get(&phone.pairing_id) {
                 phone.token = token.clone();
+            }
+            if let Some(key) = secrets.phone_e2e.get(&phone.pairing_id) {
+                phone.e2e = Some(key.clone());
             }
         }
         let store = PairedPhones {
@@ -236,11 +242,19 @@ impl PairedPhones {
                     .iter()
                     .map(|phone| (phone.pairing_id.clone(), phone.token.clone()))
                     .collect();
-                vault.update(|secrets| secrets.phone_tokens = tokens)?;
+                let keys: std::collections::BTreeMap<String, String> = phones
+                    .iter()
+                    .filter_map(|phone| Some((phone.pairing_id.clone(), phone.e2e.clone()?)))
+                    .collect();
+                vault.update(|secrets| {
+                    secrets.phone_tokens = tokens;
+                    secrets.phone_e2e = keys;
+                })?;
                 let names: Vec<PairedPhone> = phones
                     .iter()
                     .map(|phone| PairedPhone {
                         token: String::new(),
+                        e2e: None,
                         ..phone.clone()
                     })
                     .collect();
@@ -346,6 +360,7 @@ mod tests {
                 name: "iPhone".into(),
                 platform: "ios".into(),
                 token: "t1".into(),
+                e2e: None,
             })
             .unwrap();
         phones
@@ -354,6 +369,7 @@ mod tests {
                 name: "iPhone".into(),
                 platform: "ios".into(),
                 token: "t2".into(),
+                e2e: None,
             })
             .unwrap();
         let settings = Settings::open(&dir);

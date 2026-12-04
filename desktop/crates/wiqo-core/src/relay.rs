@@ -73,6 +73,9 @@ pub struct RemoteSession {
     pub socket_url: String,
     pub access_token: String,
     pub session_key: String,
+    /// The AES key every frame and input of the session is sealed with (wiqo_contract::e2e "v2"), when this phone was paired with an
+    /// end-to-end key. Then nothing unsealed is taken or sent: a server that drops the seal gets no screen and moves no pointer.
+    pub seal_key: Option<[u8; 32]>,
     /// The widest picture the phone asked for (its screen), in pixels.
     pub max_width: u32,
 }
@@ -94,11 +97,9 @@ fn remote_session(
         Utc::now(),
     )
     .ok()?;
-    let token = phones
-        .iter()
-        .find(|phone| phone.pairing_id == signer)?
-        .token
-        .clone();
+    let phone = phones.iter().find(|phone| phone.pairing_id == signer)?;
+    let token = phone.token.clone();
+    let e2e = phone.e2e.clone();
     let value = &raw_payload["value"];
     let session = value["sessionId"].as_str().filter(|id| {
         id.len() == 32
@@ -121,7 +122,8 @@ fn remote_session(
     Some(RemoteSession {
         socket_url: format!("{socket}/remote/socket?session={session}&role=host"),
         access_token: credentials.access_token,
-        session_key: wiqo_contract::remote_session_key(&token, session, nonce),
+        session_key: e2e.as_deref().map_or_else(|| wiqo_contract::remote_session_key(&token, session, nonce), |key| wiqo_contract::e2e::remote_keys(key, session, nonce).0),
+        seal_key: e2e.as_deref().map(|key| wiqo_contract::e2e::remote_keys(key, session, nonce).1),
         max_width: value["maxWidth"]
             .as_u64()
             .map_or(1600, |width| width.clamp(480, 2560) as u32),
@@ -625,6 +627,7 @@ mod frame_tests {
                 name: "Telefon".into(),
                 platform: "iOS".into(),
                 token: "pairing-key".into(),
+                e2e: None,
             })
             .unwrap();
         Runtime {

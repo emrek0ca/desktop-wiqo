@@ -220,6 +220,9 @@ pub struct PairingOffer {
     session_id: String,
     #[serde(skip)]
     secret: String,
+    /// This offer's X25519 secret: its public key is in the code, the phone's comes back with the claim (wiqo_contract::e2e).
+    #[serde(skip)]
+    e2e_secret: [u8; 32],
 }
 
 impl PairingOffer {
@@ -1787,7 +1790,8 @@ impl Desktop {
             .await?;
         // Phones decode the date with ISO-8601 without fractional seconds (Swift's `.iso8601`); the server writes milliseconds, so the code carries whole seconds.
         let expires = whole_seconds(&session.expires_at);
-        let payload = serde_json::json!({ "version": 1, "sessionID": session.session_id, "secret": session.secret, "expiresAt": expires });
+        let (e2e_secret, e2e_public) = wiqo_contract::e2e::key_pair();
+        let payload = serde_json::json!({ "version": 1, "sessionID": session.session_id, "secret": session.secret, "expiresAt": expires, "key": e2e_public });
         let code = format!(
             "rova-relay:v1:{}",
             base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload.to_string())
@@ -1803,6 +1807,7 @@ impl Desktop {
             expires_at: session.expires_at,
             session_id: session.session_id,
             secret: session.secret,
+            e2e_secret,
         })
     }
 
@@ -1825,6 +1830,7 @@ impl Desktop {
                         name: claim.phone.name.clone(),
                         platform: claim.phone.platform.clone(),
                         token: claim.pairing_token.clone(),
+                        e2e: claim.phone_key.as_deref().and_then(|key| wiqo_contract::e2e::shared_key(&offer.e2e_secret, key, &offer.session_id)),
                     };
                     self.runtime.phones.add(phone)?;
                     self.runtime.credentials.set(Credentials {

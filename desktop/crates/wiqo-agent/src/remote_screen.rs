@@ -113,10 +113,16 @@ async fn run(session: RemoteSession) -> anyhow::Result<()> {
         last_good: Mutex::new(Instant::now()),
     });
 
-    // One writer for the socket: frames and the few text lines both go through it.
+    // One writer for the socket: frames and the few text lines both go through it, and are sealed there when the pairing has an end-to-end key.
+    let seal_key = session.seal_key;
     let (outgoing, mut queue) = mpsc::channel::<Message>(8);
     let writer = tokio::spawn(async move {
         while let Some(message) = queue.recv().await {
+            let message = match (seal_key, message) {
+                (Some(key), Message::Binary(bytes)) => Message::binary([b"E".as_slice(), &wiqo_contract::e2e::seal(&key, &bytes)].concat()),
+                (Some(key), Message::Text(text)) => Message::text(wiqo_contract::e2e::seal_text(&key, text.as_str())),
+                (_, message) => message,
+            };
             if sink.send(message).await.is_err() {
                 break;
             }
@@ -174,7 +180,18 @@ async fn run(session: RemoteSession) -> anyhow::Result<()> {
                 continue;
             }
         }
-        let Some(value) = verified(&key, text, &mut last_seq) else {
+        // A sealed session takes only sealed input: what the server could have written itself is dropped.
+        let opened = match &seal_key {
+            Some(seal) => match wiqo_contract::e2e::open_text(seal, text) {
+                Some(plain) => plain,
+                None => {
+                    tracing::warn!("remote screen: an unsealed or unreadable input was dropped");
+                    continue;
+                }
+            },
+            None => text.to_string(),
+        };
+        let Some(value) = verified(&key, &opened, &mut last_seq) else {
             tracing::warn!("remote screen: an input without a valid signature was dropped");
             continue;
         };

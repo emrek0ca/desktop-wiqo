@@ -5,6 +5,7 @@
 //! desktop say to each other through the server's pipe) and `vectors.json` (the exact bytes of canonical JSON and signatures). This crate reads those files and nothing else defines the wire.
 
 mod canonical;
+pub mod e2e;
 mod errors;
 pub mod frames;
 mod manifest;

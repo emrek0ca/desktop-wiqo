@@ -18,6 +18,9 @@ pub struct Secrets {
     pub credentials: Option<Credentials>,
     /// Pairing id → the phone's signing key.
     pub phone_tokens: BTreeMap<String, String>,
+    /// Pairing id → the end-to-end key shared with that phone (wiqo-contract e2e), for pairings made since it exists.
+    #[serde(default)]
+    pub phone_e2e: BTreeMap<String, String>,
     /// The person's own Wiqo account session for the chat in the window.
     #[serde(default)]
     pub account: Option<Account>,
