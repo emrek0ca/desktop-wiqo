@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Wiqo wire schema",
-  "x-wiqo-schema-version": "1.4.0",
+  "x-wiqo-schema-version": "1.6.0",
   "$defs": {
     "JsonObject": {
       "type": "object",
@@ -2226,6 +2226,9 @@
           "$ref": "#/$defs/UiPatchEvent"
         },
         {
+          "$ref": "#/$defs/UiPlaceEvent"
+        },
+        {
           "$ref": "#/$defs/ReactionEvent"
         }
       ]
@@ -4171,6 +4174,321 @@
         "tokens"
       ],
       "additionalProperties": false
+    },
+    "ChatArtifactKind": {
+      "type": "string",
+      "enum": [
+        "document",
+        "spreadsheet",
+        "pdf",
+        "image",
+        "chart",
+        "table",
+        "data",
+        "video"
+      ]
+    },
+    "ChatArtifact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ChatArtifactKind"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "byteCount": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "downloadURL": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "string"
+        },
+        "previews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChatArtifact"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "filename",
+        "mimeType",
+        "byteCount",
+        "sha256",
+        "downloadURL",
+        "expiresAt"
+      ],
+      "additionalProperties": false,
+      "description": "A file a turn made."
+    },
+    "DeferredTaskSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "summary": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "waiting_for_pc",
+            "dispatched"
+          ]
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "summary",
+        "status",
+        "createdAt",
+        "expiresAt"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectTaskSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "website",
+            "document",
+            "presentation",
+            "images"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "running",
+            "done",
+            "failed",
+            "cancelled"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "ActHandoffWidget": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "act_handoff"
+        },
+        "widgetId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "active",
+            "completed",
+            "stale",
+            "error"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string",
+          "enum": [
+            "create",
+            "edit",
+            "explain",
+            "review",
+            "run",
+            "preview",
+            "undo"
+          ]
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "projectKind": {
+          "$ref": "#/$defs/ProjectKind"
+        },
+        "projectName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "title",
+        "request",
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    "ChatDeviceConnectivity": {
+      "type": "object",
+      "properties": {
+        "hasPairedDevice": {
+          "type": "boolean"
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "deviceId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hasPairedDevice",
+        "online"
+      ],
+      "additionalProperties": false
+    },
+    "ChatTurn": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "done"
+        },
+        "reply": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonObject"
+          }
+        },
+        "executionState": {
+          "type": "string"
+        },
+        "executionTarget": {
+          "type": "string"
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChatArtifact"
+          }
+        },
+        "widgets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonObject"
+          }
+        },
+        "backendConfirmations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Approval"
+          }
+        },
+        "replyIsProgress": {
+          "type": "boolean"
+        },
+        "localRun": {
+          "type": "string"
+        },
+        "localAgent": {
+          "$ref": "#/$defs/LocalAgentHandoff"
+        },
+        "continueTask": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "$ref": "#/$defs/AgentRunOutcome"
+        },
+        "agentTask": {
+          "$ref": "#/$defs/AgentTaskSummary"
+        },
+        "privateKept": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "ask": {
+          "$ref": "#/$defs/AskSet"
+        },
+        "cards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiDoc"
+          }
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiBlock"
+          }
+        },
+        "deferredTask": {
+          "$ref": "#/$defs/DeferredTaskSummary"
+        },
+        "projectTask": {
+          "$ref": "#/$defs/ProjectTaskSummary"
+        },
+        "deviceConnectivity": {
+          "$ref": "#/$defs/ChatDeviceConnectivity"
+        },
+        "agentId": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "reply"
+      ],
+      "additionalProperties": {}
     },
     "PublishedSite": {
       "type": "object",
@@ -6497,6 +6815,151 @@
       ],
       "additionalProperties": false
     },
+    "DiscoverSimilarWorkItem": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "worked": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "code",
+        "name",
+        "author",
+        "worked"
+      ],
+      "additionalProperties": false
+    },
+    "DiscoverSimilarWork": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiscoverSimilarWorkItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "work"
+      ],
+      "additionalProperties": false
+    },
+    "DiscoverGroup": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "members": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "mine": {
+          "type": "boolean"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "name",
+        "members",
+        "mine",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "DiscoverGroups": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DiscoverGroup"
+          }
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "additionalProperties": false
+    },
+    "DiscoverGroupMutation": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/DiscoverGroup"
+        }
+      },
+      "required": [
+        "group"
+      ],
+      "additionalProperties": false
+    },
+    "DiscoverWeekly": {
+      "type": "object",
+      "properties": {
+        "post": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiscoverPost"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "post"
+      ],
+      "additionalProperties": false
+    },
+    "DiscoverSimilarWorkWrite": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "additionalProperties": false
+    },
+    "DiscoverGroupWrite": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
     "DiscoverErrorData": {
       "type": "object",
       "properties": {
@@ -6771,6 +7234,9 @@
             "string",
             "null"
           ]
+        },
+        "circle": {
+          "type": "string"
         }
       },
       "additionalProperties": false
@@ -11118,6 +11584,14 @@
             "$ref": "#/$defs/UiProductItem"
           }
         },
+        "layout": {
+          "description": "list (default) = rows; carousel = cards to swipe sideways.",
+          "type": "string",
+          "enum": [
+            "list",
+            "carousel"
+          ]
+        },
         "caption": {
           "description": "A line under the list: 'Fiyatlar bölgeye göre değişebilir.'",
           "type": "string",
@@ -11362,6 +11836,86 @@
       ],
       "additionalProperties": false,
       "description": "A ranked comparison of one number across a few things, as labelled horizontal bars with the value at the end. Better than a chart for 2-12 named items."
+    },
+    "UiCalcResult": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "expr": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Over the card's input names: 'tutar*(faiz/100)', 'round(kilo/(boy/100)^2)'. + - * / ^, parentheses, pi, e, sqrt abs ln log exp sin cos tan round floor ceil."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        }
+      },
+      "required": [
+        "label",
+        "expr"
+      ],
+      "additionalProperties": false
+    },
+    "UiCalc": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,40}$"
+        },
+        "a11y": {
+          "description": "What a screen reader says for this node, when the visible text is not enough (an icon-only button, a chart).",
+          "type": "string",
+          "maxLength": 200
+        },
+        "when": {
+          "description": "Only shown while this condition on an input holds.",
+          "$ref": "#/$defs/UiCondition"
+        },
+        "grow": {
+          "description": "In a horizontal stack: how much of the leftover width this node takes (0 = just its own size).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "fallback": {
+          "description": "What an app that does not know this node type shows instead, as plain text. Always give one for html, map, chart and anything unusual.",
+          "type": "string",
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "const": "calc"
+        },
+        "results": {
+          "minItems": 1,
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiCalcResult"
+          }
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "results"
+      ],
+      "additionalProperties": false,
+      "description": "Numbers worked out on the phone, as the person moves the inputs of the same card (slider, number textField, toggle = 0 or 1): a calculator."
     },
     "UiSuggestionItem": {
       "type": "object",
@@ -12144,6 +12698,9 @@
         },
         {
           "$ref": "#/$defs/UiSuggestions"
+        },
+        {
+          "$ref": "#/$defs/UiCalc"
         }
       ],
       "description": "One piece of a card. `type` says which; see the catalog."
@@ -12308,6 +12865,25 @@
       ],
       "additionalProperties": false,
       "description": "Stream event: changes to a document already sent (nodes arriving while the model writes, a progress bar moving)."
+    },
+    "UiPlaceEvent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "ui_place"
+        },
+        "docId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,40}$"
+        }
+      },
+      "required": [
+        "type",
+        "docId"
+      ],
+      "additionalProperties": false,
+      "description": "Stream event: this card is read here, after the text sent so far (the finished reply's `blocks` say the same)."
     },
     "UiEventRequest": {
       "type": "object",

@@ -6,7 +6,7 @@ try:
 except ImportError:  # Python < 3.11
     from typing_extensions import NotRequired  # type: ignore
 
-SCHEMA_VERSION = "1.4.0"
+SCHEMA_VERSION = "1.6.0"
 
 JsonObject = Dict[str, Any]
 
@@ -538,7 +538,7 @@ DoneEvent = TypedDict("DoneEvent", {
     "ask": NotRequired["AskSet"],
 })
 
-StreamEvent = Union["DeltaEvent", "ResetEvent", "NoteEvent", "ThinkingEvent", "StatusEvent", "ActivityEvent", "StepUpdateEvent", "WidgetUpdateEvent", "ConfirmationNeededEvent", "UsageEvent", "ErrorEvent", "LocationRequiredEvent", "PcApprovalSettledEvent", "DoneEvent", "UiDocEvent", "UiPatchEvent", "ReactionEvent"]
+StreamEvent = Union["DeltaEvent", "ResetEvent", "NoteEvent", "ThinkingEvent", "StatusEvent", "ActivityEvent", "StepUpdateEvent", "WidgetUpdateEvent", "ConfirmationNeededEvent", "UsageEvent", "ErrorEvent", "LocationRequiredEvent", "PcApprovalSettledEvent", "DoneEvent", "UiDocEvent", "UiPatchEvent", "UiPlaceEvent", "ReactionEvent"]
 
 RunKind = Literal["chat", "task", "automation", "device", "project", "act"]
 
@@ -976,6 +976,90 @@ SubagentReport = TypedDict("SubagentReport", {
     "sources": List["SubagentReportSourcesItem"],
     "ms": int,
     "tokens": int,
+})
+
+ChatArtifactKind = Literal["document", "spreadsheet", "pdf", "image", "chart", "table", "data", "video"]
+
+ChatArtifact = TypedDict("ChatArtifact", {
+    "id": str,
+    "kind": "ChatArtifactKind",
+    "filename": str,
+    "mimeType": str,
+    "byteCount": int,
+    "sha256": str,
+    "downloadURL": str,
+    "expiresAt": str,
+    "previews": NotRequired[List["ChatArtifact"]],
+})
+
+DeferredTaskSummaryStatus = Literal["waiting_for_pc", "dispatched"]
+
+DeferredTaskSummary = TypedDict("DeferredTaskSummary", {
+    "id": int,
+    "summary": str,
+    "status": "DeferredTaskSummaryStatus",
+    "createdAt": str,
+    "expiresAt": str,
+})
+
+ProjectTaskSummaryKind = Literal["website", "document", "presentation", "images"]
+
+ProjectTaskSummaryStatus = Literal["running", "done", "failed", "cancelled"]
+
+ProjectTaskSummary = TypedDict("ProjectTaskSummary", {
+    "id": int,
+    "kind": "ProjectTaskSummaryKind",
+    "title": str,
+    "status": "ProjectTaskSummaryStatus",
+})
+
+ActHandoffWidgetState = Literal["ready", "active", "completed", "stale", "error"]
+
+ActHandoffWidgetOperation = Literal["create", "edit", "explain", "review", "run", "preview", "undo"]
+
+ActHandoffWidget = TypedDict("ActHandoffWidget", {
+    "type": Literal["act_handoff"],
+    "widgetId": NotRequired[str],
+    "version": NotRequired[Literal[1]],
+    "state": NotRequired["ActHandoffWidgetState"],
+    "summary": NotRequired[str],
+    "title": str,
+    "request": str,
+    "operation": "ActHandoffWidgetOperation",
+    "projectId": NotRequired[str],
+    "projectKind": NotRequired["ProjectKind"],
+    "projectName": NotRequired[str],
+})
+
+ChatDeviceConnectivity = TypedDict("ChatDeviceConnectivity", {
+    "hasPairedDevice": bool,
+    "online": bool,
+    "deviceId": NotRequired[str],
+})
+
+ChatTurn = TypedDict("ChatTurn", {
+    "type": Literal["done"],
+    "reply": str,
+    "steps": NotRequired[List["JsonObject"]],
+    "executionState": NotRequired[str],
+    "executionTarget": NotRequired[str],
+    "artifacts": NotRequired[List["ChatArtifact"]],
+    "widgets": NotRequired[List["JsonObject"]],
+    "backendConfirmations": NotRequired[List["Approval"]],
+    "replyIsProgress": NotRequired[bool],
+    "localRun": NotRequired[str],
+    "localAgent": NotRequired["LocalAgentHandoff"],
+    "continueTask": NotRequired[bool],
+    "outcome": NotRequired["AgentRunOutcome"],
+    "agentTask": NotRequired["AgentTaskSummary"],
+    "privateKept": NotRequired[int],
+    "ask": NotRequired["AskSet"],
+    "cards": NotRequired[List["UiDoc"]],
+    "blocks": NotRequired[List["UiBlock"]],
+    "deferredTask": NotRequired["DeferredTaskSummary"],
+    "projectTask": NotRequired["ProjectTaskSummary"],
+    "deviceConnectivity": NotRequired["ChatDeviceConnectivity"],
+    "agentId": NotRequired[int],
 })
 
 PublishedSite = TypedDict("PublishedSite", {
@@ -1498,6 +1582,45 @@ DiscoverNeed = TypedDict("DiscoverNeed", {
     "needed": bool,
 })
 
+DiscoverSimilarWorkItem = TypedDict("DiscoverSimilarWorkItem", {
+    "code": str,
+    "name": str,
+    "author": str,
+    "worked": int,
+})
+
+DiscoverSimilarWork = TypedDict("DiscoverSimilarWork", {
+    "work": Optional["DiscoverSimilarWorkItem"],
+})
+
+DiscoverGroup = TypedDict("DiscoverGroup", {
+    "code": str,
+    "name": str,
+    "members": int,
+    "mine": bool,
+    "url": str,
+})
+
+DiscoverGroups = TypedDict("DiscoverGroups", {
+    "groups": List["DiscoverGroup"],
+})
+
+DiscoverGroupMutation = TypedDict("DiscoverGroupMutation", {
+    "group": "DiscoverGroup",
+})
+
+DiscoverWeekly = TypedDict("DiscoverWeekly", {
+    "post": Optional["DiscoverPost"],
+})
+
+DiscoverSimilarWorkWrite = TypedDict("DiscoverSimilarWorkWrite", {
+    "request": str,
+})
+
+DiscoverGroupWrite = TypedDict("DiscoverGroupWrite", {
+    "name": str,
+})
+
 DiscoverErrorData = TypedDict("DiscoverErrorData", {
     "message": str,
     "code": NotRequired[str],
@@ -1560,6 +1683,7 @@ DiscoverMissionWrite = TypedDict("DiscoverMissionWrite", {
     "origin": NotRequired[str],
     "workToken": NotRequired[Optional[str]],
     "solves": NotRequired[Optional[str]],
+    "circle": NotRequired[str],
 })
 
 DiscoverProfileWrite = TypedDict("DiscoverProfileWrite", {
@@ -2573,6 +2697,8 @@ UiProductItem = TypedDict("UiProductItem", {
     "rating": NotRequired[float],
 })
 
+UiProductLayout = Literal["list", "carousel"]
+
 UiProduct = TypedDict("UiProduct", {
     "id": str,
     "a11y": NotRequired[str],
@@ -2581,6 +2707,7 @@ UiProduct = TypedDict("UiProduct", {
     "fallback": NotRequired[str],
     "type": Literal["product"],
     "items": List["UiProductItem"],
+    "layout": NotRequired["UiProductLayout"],
     "caption": NotRequired[str],
 })
 
@@ -2634,6 +2761,24 @@ UiBars = TypedDict("UiBars", {
     "title": NotRequired[str],
     "max": NotRequired[float],
     "unit": NotRequired[str],
+})
+
+UiCalcResult = TypedDict("UiCalcResult", {
+    "label": str,
+    "expr": str,
+    "unit": NotRequired[str],
+    "decimals": NotRequired[int],
+})
+
+UiCalc = TypedDict("UiCalc", {
+    "id": str,
+    "a11y": NotRequired[str],
+    "when": NotRequired["UiCondition"],
+    "grow": NotRequired[int],
+    "fallback": NotRequired[str],
+    "type": Literal["calc"],
+    "results": List["UiCalcResult"],
+    "title": NotRequired[str],
 })
 
 UiSuggestionItem = TypedDict("UiSuggestionItem", {
@@ -2786,7 +2931,7 @@ UiCapabilities = TypedDict("UiCapabilities", {
 
 UiAction = Union["UiSendAction", "UiEventAction", "UiOpenUrlAction", "UiOpenFileAction", "UiCopyAction", "UiShareAction", "UiOpenScreenAction", "UiStopTaskAction", "UiRetryAction", "UiDismissAction", "UiCalendarAction", "UiDialAction", "UiOpenMapAction"]
 
-UiNode = Union["UiStack", "UiGrid", "UiSection", "UiTabs", "UiDivider", "UiText", "UiBadge", "UiIconNode", "UiCallout", "UiImage", "UiMedia", "UiLink", "UiCode", "UiMath", "UiStat", "UiKeyValue", "UiList", "UiTable", "UiChart", "UiProgress", "UiSteps", "UiMap", "UiFile", "UiButton", "UiChoice", "UiTextField", "UiToggle", "UiSlider", "UiForm", "UiApproval", "UiHtml", "UiDiff", "UiQuote", "UiCountdown", "UiGallery", "UiSkeleton", "UiSpacer", "UiAvatar", "UiSources", "UiPlot", "UiProduct", "UiFlow", "UiNews", "UiBars", "UiSuggestions"]
+UiNode = Union["UiStack", "UiGrid", "UiSection", "UiTabs", "UiDivider", "UiText", "UiBadge", "UiIconNode", "UiCallout", "UiImage", "UiMedia", "UiLink", "UiCode", "UiMath", "UiStat", "UiKeyValue", "UiList", "UiTable", "UiChart", "UiProgress", "UiSteps", "UiMap", "UiFile", "UiButton", "UiChoice", "UiTextField", "UiToggle", "UiSlider", "UiForm", "UiApproval", "UiHtml", "UiDiff", "UiQuote", "UiCountdown", "UiGallery", "UiSkeleton", "UiSpacer", "UiAvatar", "UiSources", "UiPlot", "UiProduct", "UiFlow", "UiNews", "UiBars", "UiSuggestions", "UiCalc"]
 
 UiDocStatus = Literal["active", "completed", "stale"]
 
@@ -2824,6 +2969,11 @@ UiPatchEvent = TypedDict("UiPatchEvent", {
     "root": NotRequired[str],
     "complete": NotRequired[bool],
     "appendText": NotRequired[List["UiPatchEventAppendTextItem"]],
+})
+
+UiPlaceEvent = TypedDict("UiPlaceEvent", {
+    "type": Literal["ui_place"],
+    "docId": str,
 })
 
 UiEventRequest = TypedDict("UiEventRequest", {

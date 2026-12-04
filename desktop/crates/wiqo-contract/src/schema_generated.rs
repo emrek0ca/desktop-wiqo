@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The contract version these types were generated from (src/schema/wire.ts SCHEMA_VERSION).
-pub const SCHEMA_VERSION: &str = "1.4.0";
+pub const SCHEMA_VERSION: &str = "1.6.0";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StepStatus {
@@ -1175,6 +1175,8 @@ pub enum StreamEvent {
     Ui(UiDocEvent),
     #[serde(rename = "ui_patch")]
     UiPatch(UiPatchEvent),
+    #[serde(rename = "ui_place")]
+    UiPlace(UiPlaceEvent),
     #[serde(rename = "reaction")]
     Reaction(ReactionEvent),
     /// An event of a kind a newer server sends: ignored.
@@ -2190,6 +2192,221 @@ pub struct SubagentReport {
     pub tokens: i64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChatArtifactKind {
+    #[serde(rename = "document")]
+    Document,
+    #[serde(rename = "spreadsheet")]
+    Spreadsheet,
+    #[serde(rename = "pdf")]
+    Pdf,
+    #[serde(rename = "image")]
+    Image,
+    #[serde(rename = "chart")]
+    Chart,
+    #[serde(rename = "table")]
+    Table,
+    #[serde(rename = "data")]
+    Data,
+    #[serde(rename = "video")]
+    Video,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+/// A file a turn made.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatArtifact {
+    pub id: String,
+    pub kind: ChatArtifactKind,
+    pub filename: String,
+    #[serde(rename = "mimeType")]
+    pub mime_type: String,
+    #[serde(rename = "byteCount")]
+    pub byte_count: i64,
+    pub sha256: String,
+    #[serde(rename = "downloadURL")]
+    pub download_u_r_l: String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previews: Option<Vec<ChatArtifact>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DeferredTaskSummaryStatus {
+    #[serde(rename = "waiting_for_pc")]
+    WaitingForPc,
+    #[serde(rename = "dispatched")]
+    Dispatched,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeferredTaskSummary {
+    pub id: i64,
+    pub summary: String,
+    pub status: DeferredTaskSummaryStatus,
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProjectTaskSummaryKind {
+    #[serde(rename = "website")]
+    Website,
+    #[serde(rename = "document")]
+    Document,
+    #[serde(rename = "presentation")]
+    Presentation,
+    #[serde(rename = "images")]
+    Images,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProjectTaskSummaryStatus {
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "cancelled")]
+    Cancelled,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectTaskSummary {
+    pub id: i64,
+    pub kind: ProjectTaskSummaryKind,
+    pub title: String,
+    pub status: ProjectTaskSummaryStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ActHandoffWidgetState {
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "active")]
+    Active,
+    #[serde(rename = "completed")]
+    Completed,
+    #[serde(rename = "stale")]
+    Stale,
+    #[serde(rename = "error")]
+    Error,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ActHandoffWidgetOperation {
+    #[serde(rename = "create")]
+    Create,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "explain")]
+    Explain,
+    #[serde(rename = "review")]
+    Review,
+    #[serde(rename = "run")]
+    Run,
+    #[serde(rename = "preview")]
+    Preview,
+    #[serde(rename = "undo")]
+    Undo,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ActHandoffWidget {
+    #[serde(rename = "widgetId", default, skip_serializing_if = "Option::is_none")]
+    pub widget_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<ActHandoffWidgetState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    pub title: String,
+    pub request: String,
+    pub operation: ActHandoffWidgetOperation,
+    #[serde(rename = "projectId", default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(rename = "projectKind", default, skip_serializing_if = "Option::is_none")]
+    pub project_kind: Option<ProjectKind>,
+    #[serde(rename = "projectName", default, skip_serializing_if = "Option::is_none")]
+    pub project_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatDeviceConnectivity {
+    #[serde(rename = "hasPairedDevice")]
+    pub has_paired_device: bool,
+    pub online: bool,
+    #[serde(rename = "deviceId", default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatTurn {
+    pub reply: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<serde_json::Value>>,
+    #[serde(rename = "executionState", default, skip_serializing_if = "Option::is_none")]
+    pub execution_state: Option<String>,
+    #[serde(rename = "executionTarget", default, skip_serializing_if = "Option::is_none")]
+    pub execution_target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifacts: Option<Vec<ChatArtifact>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widgets: Option<Vec<serde_json::Value>>,
+    #[serde(rename = "backendConfirmations", default, skip_serializing_if = "Option::is_none")]
+    pub backend_confirmations: Option<Vec<Approval>>,
+    #[serde(rename = "replyIsProgress", default, skip_serializing_if = "Option::is_none")]
+    pub reply_is_progress: Option<bool>,
+    #[serde(rename = "localRun", default, skip_serializing_if = "Option::is_none")]
+    pub local_run: Option<String>,
+    #[serde(rename = "localAgent", default, skip_serializing_if = "Option::is_none")]
+    pub local_agent: Option<LocalAgentHandoff>,
+    #[serde(rename = "continueTask", default, skip_serializing_if = "Option::is_none")]
+    pub continue_task: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<AgentRunOutcome>,
+    #[serde(rename = "agentTask", default, skip_serializing_if = "Option::is_none")]
+    pub agent_task: Option<AgentTaskSummary>,
+    #[serde(rename = "privateKept", default, skip_serializing_if = "Option::is_none")]
+    pub private_kept: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<AskSet>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cards: Option<Vec<UiDoc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks: Option<Vec<UiBlock>>,
+    #[serde(rename = "deferredTask", default, skip_serializing_if = "Option::is_none")]
+    pub deferred_task: Option<DeferredTaskSummary>,
+    #[serde(rename = "projectTask", default, skip_serializing_if = "Option::is_none")]
+    pub project_task: Option<ProjectTaskSummary>,
+    #[serde(rename = "deviceConnectivity", default, skip_serializing_if = "Option::is_none")]
+    pub device_connectivity: Option<ChatDeviceConnectivity>,
+    #[serde(rename = "agentId", default, skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<i64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PublishedSite {
     pub ok: bool,
@@ -3031,6 +3248,53 @@ pub struct DiscoverNeed {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoverSimilarWorkItem {
+    pub code: String,
+    pub name: String,
+    pub author: String,
+    pub worked: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoverSimilarWork {
+    pub work: Option<DiscoverSimilarWorkItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoverGroup {
+    pub code: String,
+    pub name: String,
+    pub members: i64,
+    pub mine: bool,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoverGroups {
+    pub groups: Vec<DiscoverGroup>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoverGroupMutation {
+    pub group: DiscoverGroup,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoverWeekly {
+    pub post: Option<DiscoverPost>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoverSimilarWorkWrite {
+    pub request: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoverGroupWrite {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiscoverErrorData {
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3126,6 +3390,8 @@ pub struct DiscoverMissionWrite {
     pub work_token: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub solves: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub circle: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -5394,6 +5660,17 @@ pub struct UiProductItem {
     pub rating: Option<f64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UiProductLayout {
+    #[serde(rename = "list")]
+    List,
+    #[serde(rename = "carousel")]
+    Carousel,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
 /// Products with picture, price, store and a 'Satın al' link, from a web search. Only with real prices and links that came from a tool; never invent one.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiProduct {
@@ -5407,6 +5684,8 @@ pub struct UiProduct {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback: Option<String>,
     pub items: Vec<UiProductItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<UiProductLayout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caption: Option<String>,
 }
@@ -5500,6 +5779,33 @@ pub struct UiBars {
     pub max: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UiCalcResult {
+    pub label: String,
+    pub expr: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decimals: Option<i64>,
+}
+
+/// Numbers worked out on the phone, as the person moves the inputs of the same card (slider, number textField, toggle = 0 or 1): a calculator.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UiCalc {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a11y: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<UiCondition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grow: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<String>,
+    pub results: Vec<UiCalcResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -5870,6 +6176,8 @@ pub enum UiNode {
     Bars(UiBars),
     #[serde(rename = "suggestions")]
     Suggestions(UiSuggestions),
+    #[serde(rename = "calc")]
+    Calc(UiCalc),
     /// An event of a kind a newer server sends: ignored.
     #[serde(other)]
     Unknown,
@@ -5942,6 +6250,13 @@ pub struct UiPatchEvent {
     pub complete: Option<bool>,
     #[serde(rename = "appendText", default, skip_serializing_if = "Option::is_none")]
     pub append_text: Option<Vec<UiPatchEventAppendTextItem>>,
+}
+
+/// Stream event: this card is read here, after the text sent so far (the finished reply's `blocks` say the same).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UiPlaceEvent {
+    #[serde(rename = "docId")]
+    pub doc_id: String,
 }
 
 /// What an app posts when the person acts on an `event` action or submits a form: the name, and the values of the inputs by name.
@@ -6114,6 +6429,18 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "SubagentReportState" => serde_json::from_str::<SubagentReportState>(text).map(|_| true),
         "SubagentReportSourcesItem" => serde_json::from_str::<SubagentReportSourcesItem>(text).map(|_| true),
         "SubagentReport" => serde_json::from_str::<SubagentReport>(text).map(|_| true),
+        "ChatArtifactKind" => serde_json::from_str::<ChatArtifactKind>(text).map(|_| true),
+        "ChatArtifact" => serde_json::from_str::<ChatArtifact>(text).map(|_| true),
+        "DeferredTaskSummaryStatus" => serde_json::from_str::<DeferredTaskSummaryStatus>(text).map(|_| true),
+        "DeferredTaskSummary" => serde_json::from_str::<DeferredTaskSummary>(text).map(|_| true),
+        "ProjectTaskSummaryKind" => serde_json::from_str::<ProjectTaskSummaryKind>(text).map(|_| true),
+        "ProjectTaskSummaryStatus" => serde_json::from_str::<ProjectTaskSummaryStatus>(text).map(|_| true),
+        "ProjectTaskSummary" => serde_json::from_str::<ProjectTaskSummary>(text).map(|_| true),
+        "ActHandoffWidgetState" => serde_json::from_str::<ActHandoffWidgetState>(text).map(|_| true),
+        "ActHandoffWidgetOperation" => serde_json::from_str::<ActHandoffWidgetOperation>(text).map(|_| true),
+        "ActHandoffWidget" => serde_json::from_str::<ActHandoffWidget>(text).map(|_| true),
+        "ChatDeviceConnectivity" => serde_json::from_str::<ChatDeviceConnectivity>(text).map(|_| true),
+        "ChatTurn" => serde_json::from_str::<ChatTurn>(text).map(|_| true),
         "PublishedSite" => serde_json::from_str::<PublishedSite>(text).map(|_| true),
         "ProjectKind" => serde_json::from_str::<ProjectKind>(text).map(|_| true),
         "WriterChange" => serde_json::from_str::<WriterChange>(text).map(|_| true),
@@ -6191,6 +6518,14 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "DiscoverWorkToken" => serde_json::from_str::<DiscoverWorkToken>(text).map(|_| true),
         "DiscoverDeleted" => serde_json::from_str::<DiscoverDeleted>(text).map(|_| true),
         "DiscoverNeed" => serde_json::from_str::<DiscoverNeed>(text).map(|_| true),
+        "DiscoverSimilarWorkItem" => serde_json::from_str::<DiscoverSimilarWorkItem>(text).map(|_| true),
+        "DiscoverSimilarWork" => serde_json::from_str::<DiscoverSimilarWork>(text).map(|_| true),
+        "DiscoverGroup" => serde_json::from_str::<DiscoverGroup>(text).map(|_| true),
+        "DiscoverGroups" => serde_json::from_str::<DiscoverGroups>(text).map(|_| true),
+        "DiscoverGroupMutation" => serde_json::from_str::<DiscoverGroupMutation>(text).map(|_| true),
+        "DiscoverWeekly" => serde_json::from_str::<DiscoverWeekly>(text).map(|_| true),
+        "DiscoverSimilarWorkWrite" => serde_json::from_str::<DiscoverSimilarWorkWrite>(text).map(|_| true),
+        "DiscoverGroupWrite" => serde_json::from_str::<DiscoverGroupWrite>(text).map(|_| true),
         "DiscoverErrorData" => serde_json::from_str::<DiscoverErrorData>(text).map(|_| true),
         "DiscoverError" => serde_json::from_str::<DiscoverError>(text).map(|_| true),
         "DiscoverCoverPick" => serde_json::from_str::<DiscoverCoverPick>(text).map(|_| true),
@@ -6337,6 +6672,7 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "UiPlotHeightHint" => serde_json::from_str::<UiPlotHeightHint>(text).map(|_| true),
         "UiPlot" => serde_json::from_str::<UiPlot>(text).map(|_| true),
         "UiProductItem" => serde_json::from_str::<UiProductItem>(text).map(|_| true),
+        "UiProductLayout" => serde_json::from_str::<UiProductLayout>(text).map(|_| true),
         "UiProduct" => serde_json::from_str::<UiProduct>(text).map(|_| true),
         "UiNewsSource" => serde_json::from_str::<UiNewsSource>(text).map(|_| true),
         "UiNewsItem" => serde_json::from_str::<UiNewsItem>(text).map(|_| true),
@@ -6344,6 +6680,8 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "UiNews" => serde_json::from_str::<UiNews>(text).map(|_| true),
         "UiBarItem" => serde_json::from_str::<UiBarItem>(text).map(|_| true),
         "UiBars" => serde_json::from_str::<UiBars>(text).map(|_| true),
+        "UiCalcResult" => serde_json::from_str::<UiCalcResult>(text).map(|_| true),
+        "UiCalc" => serde_json::from_str::<UiCalc>(text).map(|_| true),
         "UiSuggestionItem" => serde_json::from_str::<UiSuggestionItem>(text).map(|_| true),
         "UiSuggestions" => serde_json::from_str::<UiSuggestions>(text).map(|_| true),
         "UiFlowGroupItem" => serde_json::from_str::<UiFlowGroupItem>(text).map(|_| true),
@@ -6376,6 +6714,7 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "UiDocEvent" => serde_json::from_str::<UiDocEvent>(text).map(|_| true),
         "UiPatchEventAppendTextItem" => serde_json::from_str::<UiPatchEventAppendTextItem>(text).map(|_| true),
         "UiPatchEvent" => serde_json::from_str::<UiPatchEvent>(text).map(|_| true),
+        "UiPlaceEvent" => serde_json::from_str::<UiPlaceEvent>(text).map(|_| true),
         "UiEventRequest" => serde_json::from_str::<UiEventRequest>(text).map(|_| true),
         _ => Ok(false),
     }
