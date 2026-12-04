@@ -6,7 +6,7 @@ try:
 except ImportError:  # Python < 3.11
     from typing_extensions import NotRequired  # type: ignore
 
-SCHEMA_VERSION = "1.6.0"
+SCHEMA_VERSION = "1.7.0"
 
 JsonObject = Dict[str, Any]
 
@@ -1066,6 +1066,26 @@ PublishedSite = TypedDict("PublishedSite", {
     "ok": Literal[True],
     "url": str,
     "slug": str,
+})
+
+LiveSpeechSay = TypedDict("LiveSpeechSay", {
+    "type": Literal["say"],
+    "id": int,
+    "text": str,
+    "language": NotRequired[str],
+})
+
+LiveSpeechStop = TypedDict("LiveSpeechStop", {
+    "type": Literal["stop"],
+})
+
+LiveSpeechClientMessage = Union["LiveSpeechSay", "LiveSpeechStop"]
+
+LiveSpeechServerMessageType = Literal["skip", "failed"]
+
+LiveSpeechServerMessage = TypedDict("LiveSpeechServerMessage", {
+    "type": "LiveSpeechServerMessageType",
+    "id": int,
 })
 
 ProjectKind = Literal["web", "python", "node", "rust", "csharp", "go", "swift", "cpp"]

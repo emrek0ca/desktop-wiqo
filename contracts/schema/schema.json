@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Wiqo wire schema",
-  "x-wiqo-schema-version": "1.6.0",
+  "x-wiqo-schema-version": "1.7.0",
   "$defs": {
     "JsonObject": {
       "type": "object",
@@ -4508,6 +4508,80 @@
         "ok",
         "url",
         "slug"
+      ],
+      "additionalProperties": false
+    },
+    "LiveSpeechSay": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "say"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 12
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "LiveSpeechStop": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "stop"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "LiveSpeechClientMessage": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/LiveSpeechSay"
+        },
+        {
+          "$ref": "#/$defs/LiveSpeechStop"
+        }
+      ]
+    },
+    "LiveSpeechServerMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "skip",
+            "failed"
+          ]
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "id"
       ],
       "additionalProperties": false
     },

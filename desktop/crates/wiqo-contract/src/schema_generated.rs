@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The contract version these types were generated from (src/schema/wire.ts SCHEMA_VERSION).
-pub const SCHEMA_VERSION: &str = "1.6.0";
+pub const SCHEMA_VERSION: &str = "1.7.0";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StepStatus {
@@ -2412,6 +2412,47 @@ pub struct PublishedSite {
     pub ok: bool,
     pub url: String,
     pub slug: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveSpeechSay {
+    pub id: i64,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveSpeechStop {
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum LiveSpeechClientMessage {
+    #[serde(rename = "say")]
+    Say(LiveSpeechSay),
+    #[serde(rename = "stop")]
+    Stop(LiveSpeechStop),
+    /// An event of a kind a newer server sends: ignored.
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LiveSpeechServerMessageType {
+    #[serde(rename = "skip")]
+    Skip,
+    #[serde(rename = "failed")]
+    Failed,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveSpeechServerMessage {
+    pub r#type: LiveSpeechServerMessageType,
+    pub id: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -6442,6 +6483,11 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "ChatDeviceConnectivity" => serde_json::from_str::<ChatDeviceConnectivity>(text).map(|_| true),
         "ChatTurn" => serde_json::from_str::<ChatTurn>(text).map(|_| true),
         "PublishedSite" => serde_json::from_str::<PublishedSite>(text).map(|_| true),
+        "LiveSpeechSay" => serde_json::from_str::<LiveSpeechSay>(text).map(|_| true),
+        "LiveSpeechStop" => serde_json::from_str::<LiveSpeechStop>(text).map(|_| true),
+        "LiveSpeechClientMessage" => serde_json::from_str::<LiveSpeechClientMessage>(text).map(|_| true),
+        "LiveSpeechServerMessageType" => serde_json::from_str::<LiveSpeechServerMessageType>(text).map(|_| true),
+        "LiveSpeechServerMessage" => serde_json::from_str::<LiveSpeechServerMessage>(text).map(|_| true),
         "ProjectKind" => serde_json::from_str::<ProjectKind>(text).map(|_| true),
         "WriterChange" => serde_json::from_str::<WriterChange>(text).map(|_| true),
         "WriterResult" => serde_json::from_str::<WriterResult>(text).map(|_| true),
