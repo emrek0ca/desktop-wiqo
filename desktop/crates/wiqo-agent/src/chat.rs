@@ -24,6 +24,7 @@ mod discover;
 mod discover_media;
 mod ledger;
 mod local;
+mod pi;
 mod memory;
 mod page;
 mod progress;

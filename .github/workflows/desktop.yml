@@ -69,6 +69,10 @@ jobs:
       - name: Helper that drives other apps (agent-desktop)
         shell: bash
         run: ../scripts/build-helper.sh ${{ matrix.target }} binaries
+      - uses: oven-sh/setup-bun@v2
+      - name: The local agent's loop (Pi, wiqo-pi; x64, which Windows on Arm also runs)
+        shell: bash
+        run: ../pi-agent/build.sh windows-x64
       - name: Artifact Signing CLI
         if: env.SIGN_RELEASE == 'true'
         run: cargo install artifact-signing-cli --version 0.12.0 --locked
@@ -96,6 +100,8 @@ jobs:
             $signArgs = @('-e', $env:WINDOWS_SIGNING_ENDPOINT, '-a', $env:WINDOWS_SIGNING_ACCOUNT, '-c', $env:WINDOWS_SIGNING_PROFILE, '-d', 'Wiqo')
             & artifact-signing-cli @signArgs $env:WIQO_HELPER
             if ($LASTEXITCODE -ne 0) { throw 'Could not sign the desktop helper.' }
+            & artifact-signing-cli @signArgs (Join-Path (Split-Path $env:WIQO_HELPER) 'wiqo-pi.exe')
+            if ($LASTEXITCODE -ne 0) { throw 'Could not sign the agent loop.' }
             $config.bundle.createUpdaterArtifacts = $true
             $config.bundle.windows = @{ signCommand = @{ cmd = 'artifact-signing-cli'; args = ($signArgs + '%1') } }
           }
@@ -115,7 +121,7 @@ jobs:
           $installer = $installers[0]
           New-Item -ItemType Directory -Path ../../dist -Force | Out-Null
           if ($env:SIGN_RELEASE -eq 'true') {
-            foreach ($binary in @($installer.FullName, "$release/Wiqo.exe", 'binaries/agent-desktop.exe')) {
+            foreach ($binary in @($installer.FullName, "$release/Wiqo.exe", 'binaries/agent-desktop.exe', 'binaries/wiqo-pi.exe')) {
               $signature = Get-AuthenticodeSignature -LiteralPath $binary
               if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
                 throw "Missing valid timestamped Authenticode signature: $binary"
@@ -155,6 +161,10 @@ jobs:
       - name: Helper that drives other apps (agent-desktop)
         shell: bash
         run: desktop/scripts/build-helper.sh ${{ matrix.target }} desktop/app/binaries
+      - uses: oven-sh/setup-bun@v2
+      - name: The local agent's loop (Pi, wiqo-pi)
+        shell: bash
+        run: desktop/pi-agent/build.sh windows-x64
       - name: Build the package
         shell: pwsh
         run: ./desktop/scripts/build-msix.ps1 -Target ${{ matrix.target }} -Out dist

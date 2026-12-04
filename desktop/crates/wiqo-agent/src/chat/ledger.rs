@@ -29,16 +29,6 @@ pub(super) struct Ledger {
     checks: Vec<Check>,
     /// Background jobs a check command became (job id → command), so their finish counts too.
     jobs: HashMap<String, String>,
-    /// Calls to a local server after the last change, and whether any of them got a 4xx back (a bad request tried, not only the happy path).
-    probes: usize,
-    bad_probe: bool,
-    /// How often the run was turned back for missing checks (at most twice), and whether for missing bad-request probes (once).
-    nudges: usize,
-    edge_nudged: bool,
-    /// Folders the request names to be created ("wiqo-test adında bir klasör"): files written elsewhere go back once, so a file is not left beside
-    /// the folder and called "inside" it.
-    expected_folders: Vec<String>,
-    placement_nudged: bool,
     #[serde(default)]
     last_inspection_ok: bool,
     #[serde(default)]
@@ -158,28 +148,6 @@ fn api_like_curl(command: &str) -> bool {
     !page
 }
 
-/// Folders the request asks to create by name: "wiqo-test adında bir klasör", "a folder named notes". Only the explicit forms, so a folder that is
-/// merely mentioned ("indirilenler klasöründeki dosyalar") never turns a run back.
-fn folders_named(goal: &str) -> Vec<String> {
-    static PATTERN: OnceLock<Regex> = OnceLock::new();
-    let pattern = PATTERN.get_or_init(|| {
-        Regex::new(r"(?i)([\p{L}\p{N}._-]+)\s+(?:adında|adlı|isimli|isminde)\s+(?:bir\s+)?klas[öo]r|folder\s+(?:named|called)\s+([\p{L}\p{N}._-]+)|(?:named|called)\s+([\p{L}\p{N}._-]+)\s+folder").expect("folders")
-    });
-    let mut found: Vec<String> = Vec::new();
-    for caps in pattern.captures_iter(goal) {
-        if let Some(name) = (1..=3).find_map(|index| caps.get(index)).map(|name| {
-            name.as_str()
-                .trim_matches(|c| c == '.' || c == '-')
-                .to_string()
-        }) {
-            if name.chars().count() >= 2 && !found.contains(&name) {
-                found.push(name);
-            }
-        }
-    }
-    found
-}
-
 /// Whether a path the run wrote is there now (`~` is the home folder); a relative path cannot be judged here and counts as there.
 fn is_there(path: &str) -> bool {
     let full = match path.strip_prefix("~/") {
@@ -223,13 +191,10 @@ impl Ledger {
         }
     }
 
-    pub(super) fn verified_inspection(&self) -> bool {
-        self.last_inspection_ok && !self.attempted_effect && self.changed.is_empty()
-    }
-
-    /// The request's own words: folders it names to be created are expected to hold what the run writes.
-    pub(super) fn expect_from(&mut self, goal: &str) {
-        self.expected_folders = folders_named(goal);
+    /// The run's last step went through and no file was left unchecked. A question must have changed nothing; a change made by a command (a folder
+    /// made, a file moved: no file written, so no test speaks for it) must have run, and its own result is the proof.
+    pub(super) fn verified_inspection(&self, change_asked: bool) -> bool {
+        self.last_inspection_ok && self.attempted_effect == change_asked && self.changed.is_empty()
     }
 
     /// One finished tool call: `ok` is the call's own status; a command's exit code decides whether a check passed.
@@ -278,11 +243,6 @@ impl Ledger {
                 if command.contains("curl") && local_server().is_match(&command) {
                     // A deliberate bad request answered with a 4xx is a passing probe even when `curl -f` exits 22; a 5xx never is.
                     let client_error = got_client_error(output);
-                    // Only calls to an API count towards "tried it with good requests only": a page answering 200 is its own check.
-                    if api_like_curl(&command) {
-                        self.probes += 1;
-                        self.bad_probe |= client_error;
-                    }
                     let server_error = Regex::new(r"HTTP/[\d.]+ 5\d\d\b")
                         .is_ok_and(|pattern| pattern.is_match(output));
                     let reached = ok
@@ -372,9 +332,6 @@ impl Ledger {
 
     fn change(&mut self, path: String) {
         self.edits += 1;
-        // Probes before this change say nothing about the new code.
-        self.probes = 0;
-        self.bad_probe = false;
         if !path.is_empty() {
             self.last_edit.insert(path.clone(), self.edits);
             if !self.changed.contains(&path) {
@@ -492,63 +449,6 @@ impl Ledger {
                 .last()
                 .is_none_or(|check| check.after < self.edits || !check.passed)
                 || !self.uncovered().is_empty())
-    }
-
-    /// Why a "done" answer goes back once more, from what the tool results show: nothing ran after the last change (twice at most, the
-    /// second time naming the script it wrote), or a server was only called with requests that succeed (once).
-    pub(super) fn turn_back(&mut self) -> Option<String> {
-        if self.unchecked_changes() && self.nudges < 2 {
-            self.nudges += 1;
-            let ran_nothing = self.checks.iter().all(|check| check.after < self.edits);
-            let script = self.changed.iter().find(|path| {
-                [".py", ".js", ".mjs", ".ts", ".sh", ".rb", ".go"]
-                    .iter()
-                    .any(|ext| path.ends_with(ext))
-            });
-            let mut why = if ran_nothing {
-                "Dosyaları değiştirdin ama son değişiklikten sonra hiçbir şey çalıştırmadın. Bitirmeden önce gerçekten çalıştır: projenin testini/derlemesini, yazdığın betiği örnek girdiyle, sunucuyu başlatıp uç noktalarını curl ile.".to_string()
-            } else {
-                "Son değişiklikten sonra geçen bir doğrulama yok (başarısız oldu ya da hiç test çalışmadı). Çıktıyı oku, düzelt ve yeniden çalıştır; \"Ran 0 tests\" gibi bir sonuç doğrulama değildir, testlerin gerçekten bulunduğu komutu kullan.".to_string()
-            };
-            if self.nudges == 2 {
-                if let Some(script) = script {
-                    why.push_str(&format!(" Örneğin {script} dosyasını çalıştır ve çıktısının istenenle aynı olduğuna bak."));
-                }
-            }
-            let uncovered = self.uncovered();
-            if !uncovered.is_empty() {
-                let names: Vec<&str> = uncovered
-                    .iter()
-                    .take(6)
-                    .map(|path| path.rsplit('/').next().unwrap_or(path.as_str()))
-                    .collect();
-                why.push_str(&format!(" Şu dosyalar için hiçbir denetim çalışmadı: {}. Bir betiği doğrulamak için kendisini çalıştır ya da içe aktar (başka yere kopyalayıp değil); tarayıcıda çalışan sayfa ve betikler için browser_check kullan; yalnız sözdizimi denetimi (node --check) doğrulama sayılmaz.", names.join(", ")));
-            }
-            why.push_str(" Ortam gerçekten yoksa (araç kurulu değil, veritabanı yok) çalıştırmadan bitir ve yanıtında neyin doğrulanmadığını açıkça yaz; çalışıyor deme.");
-            return Some(why);
-        }
-        if !self.placement_nudged && !self.changed.is_empty() {
-            let missing: Vec<&String> = self
-                .expected_folders
-                .iter()
-                .filter(|folder| {
-                    !self
-                        .changed
-                        .iter()
-                        .any(|path| path.split('/').any(|part| part == folder.as_str()))
-                })
-                .collect();
-            if let Some(folder) = missing.first() {
-                self.placement_nudged = true;
-                let written: Vec<&str> = self.changed.iter().take(4).map(String::as_str).collect();
-                return Some(format!("İstekte \"{folder}\" adında bir klasör geçiyor ama yazdığın dosyalar bu klasörün içinde değil ({}). Dosyayı istenen klasörün içine yaz ya da taşı, sonra `ls -la <tam yol>` ile gör; yanıtında dosyanın tam yolunu yaz. Klasör içinde olmayan bir dosyaya \"{folder} içinde\" deme.", written.join(", ")));
-            }
-        }
-        if self.probes > 0 && !self.bad_probe && !self.edge_nudged && !self.unchecked_changes() {
-            self.edge_nudged = true;
-            return Some("Sunucuyu yalnız başarılı isteklerle denedin. Bitirmeden en az şunları dene ve durum kodunu gör (curl -s -o /dev/null -w '%{http_code}'): bozuk JSON gövdesi, eksik ya da yalnız boşluktan oluşan zorunlu alan, yanlış tipte değer, olmayan bir id. Sunucu çökmemeli, 400/404/422 gibi anlamlı bir kod dönmeli; çökerse ya da 500/200 dönerse düzelt ve yeniden dene.".to_string());
-        }
-        None
     }
 
     /// The three lists under the answer; nothing when the run neither changed nor checked anything.
@@ -693,83 +593,6 @@ mod tests {
     }
 
     #[test]
-    fn a_browser_script_is_not_verified_by_a_page_answering_a_copy_a_syntax_check_or_a_failed_page_but_by_a_page_that_ran(
-    ) {
-        let mut ledger = Ledger::default();
-        ledger.record(
-            "write_file",
-            &json!({ "path": "/Users/x/Desktop/matris/index.html" }),
-            true,
-            "",
-            None,
-        );
-        ledger.record(
-            "write_file",
-            &json!({ "path": "/Users/x/Desktop/matris/script.js" }),
-            true,
-            "",
-            None,
-        );
-        ledger.record(
-            "write_file",
-            &json!({ "path": "/tmp/matrix_test.js" }),
-            true,
-            "",
-            None,
-        );
-        // The page answers, a copy of the functions passes, the file parses: none of that speaks for script.js.
-        ledger.record(
-            "shell",
-            &json!({ "command": "curl -s http://localhost:8000/ | grep -c Matris" }),
-            true,
-            r#"{"output":"{\"exitCode\":0}"}"#,
-            None,
-        );
-        ledger.record(
-            "shell",
-            &json!({ "command": "node /tmp/matrix_test.js" }),
-            true,
-            r#"{"output":"{\"exitCode\":0}"}"#,
-            None,
-        );
-        ledger.record(
-            "shell",
-            &json!({ "command": "node --check /Users/x/Desktop/matris/script.js" }),
-            true,
-            r#"{"output":"{\"exitCode\":0}"}"#,
-            None,
-        );
-        assert!(ledger.unchecked_changes());
-        let report = ledger.report().unwrap();
-        assert!(
-            report.contains("Doğrulanmayan dosyalar") && report.contains("script.js"),
-            "{report}"
-        );
-        let why = ledger.turn_back().unwrap();
-        assert!(
-            why.contains("script.js") && why.contains("browser_check"),
-            "{why}"
-        );
-        // A page that threw does not verify it either; one that ran and held does.
-        ledger.record(
-            "browser_check",
-            &json!({ "url": "http://localhost:8000/" }),
-            false,
-            "{\"ok\":false}",
-            None,
-        );
-        assert!(ledger.unchecked_changes());
-        ledger.record(
-            "browser_check",
-            &json!({ "url": "http://localhost:8000/" }),
-            true,
-            "{\"ok\":true}",
-            None,
-        );
-        assert!(!ledger.unchecked_changes(), "{:?}", ledger.uncovered());
-    }
-
-    #[test]
     fn a_scratch_script_does_not_check_the_work_but_the_real_file_run_does() {
         let changed = vec![
             "/tmp/matrix_test.js".to_string(),
@@ -783,152 +606,6 @@ mod tests {
             "node /Users/x/Desktop/matris/script.js",
             &changed
         ));
-    }
-
-    #[test]
-    fn zero_tests_do_not_verify_and_running_a_written_script_does() {
-        let mut ledger = Ledger::default();
-        ledger.record(
-            "write_file",
-            &json!({ "path": "/p/tests/test_count.py" }),
-            true,
-            "",
-            None,
-        );
-        ledger.record(
-            "shell",
-            &json!({ "command": "python3 -m unittest" }),
-            true,
-            r#"{"output":"{\"exitCode\":0,\"stderr\":\"Ran 0 tests in 0.000s\\nOK\"}"}"#,
-            None,
-        );
-        assert!(ledger.unchecked_changes(), "Ran 0 tests proves nothing");
-        assert!(ledger.report().unwrap().contains("hiç test çalışmadı"));
-        let first = ledger.turn_back().unwrap();
-        assert!(first.contains("Ran 0 tests"), "{first}");
-
-        let mut ledger = Ledger::default();
-        ledger.record(
-            "write_file",
-            &json!({ "path": "/p/report.py" }),
-            true,
-            "",
-            None,
-        );
-        assert!(ledger
-            .turn_back()
-            .unwrap()
-            .contains("hiçbir şey çalıştırmadın"));
-        assert!(
-            ledger.turn_back().unwrap().contains("/p/report.py"),
-            "the second turn-back names the script"
-        );
-        assert!(ledger.turn_back().is_none(), "two turn-backs at most");
-        ledger.record(
-            "shell",
-            &json!({ "command": "python3 report.py sales.csv" }),
-            true,
-            r#"{"output":"{\"exitCode\":0}"}"#,
-            None,
-        );
-        assert!(
-            !ledger.unchecked_changes(),
-            "running the script it wrote is a check"
-        );
-    }
-
-    #[test]
-    fn a_page_on_a_dev_server_is_checked_by_its_answer_not_by_bad_requests() {
-        let mut ledger = Ledger::default();
-        ledger.record(
-            "write_file",
-            &json!({ "path": "/p/src/App.jsx" }),
-            true,
-            "",
-            None,
-        );
-        for command in [
-            "curl -s -o /dev/null -w '%{http_code}' http://localhost:5173",
-            "curl -s localhost:5173/",
-            "curl -s http://localhost:5173/src/main.jsx",
-        ] {
-            ledger.record(
-                "shell",
-                &json!({ "command": command }),
-                true,
-                r#"{"output":"{\"exitCode\":0,\"stdout\":\"200\"}"}"#,
-                None,
-            );
-        }
-        assert!(!ledger.unchecked_changes(), "the page answering is a check");
-        assert!(
-            ledger.turn_back().is_none(),
-            "no bad-request nudge for a static page"
-        );
-        assert!(api_like_curl("curl -s localhost:3000/notes"));
-        assert!(api_like_curl("curl -X POST localhost:3000/"));
-        assert!(api_like_curl("curl -d '{}' http://127.0.0.1:8000"));
-        assert!(!api_like_curl("curl -s localhost:5173"));
-        assert!(!api_like_curl("curl -s localhost:5173/index.html"));
-    }
-
-    #[test]
-    fn a_file_written_beside_the_folder_the_request_names_goes_back_once() {
-        assert_eq!(
-            folders_named(
-                "Masaüstünde wiqo-test adında bir klasör oluştur ve içine merhaba.txt yaz"
-            ),
-            vec!["wiqo-test".to_string()]
-        );
-        assert_eq!(
-            folders_named("create a folder named notes and put a.txt in it"),
-            vec!["notes".to_string()]
-        );
-        assert!(
-            folders_named("indirilenler klasöründeki dosyaları listele").is_empty(),
-            "a folder only mentioned is not expected"
-        );
-
-        let mut ledger = Ledger::default();
-        ledger.expect_from(
-            "Masaüstünde wiqo-test adında bir klasör oluştur ve içine merhaba.txt yaz",
-        );
-        ledger.record(
-            "write_file",
-            &json!({ "path": "/Users/a/Desktop/merhaba.txt" }),
-            true,
-            "",
-            None,
-        );
-        ledger.record(
-            "shell",
-            &json!({ "command": "cat merhaba.txt && ls" }),
-            true,
-            "",
-            None,
-        );
-        let why = ledger.turn_back().expect("written beside the folder");
-        assert!(
-            why.contains("wiqo-test") && why.contains("/Users/a/Desktop/merhaba.txt"),
-            "{why}"
-        );
-        assert!(ledger.turn_back().is_none(), "once");
-
-        let mut ledger = Ledger::default();
-        ledger.expect_from("wiqo-test adında bir klasör oluştur ve içine merhaba.txt yaz");
-        ledger.record(
-            "write_file",
-            &json!({ "path": "/Users/a/Desktop/wiqo-test/merhaba.txt" }),
-            true,
-            "",
-            None,
-        );
-        assert!(
-            ledger
-                .turn_back()
-                .is_some_and(|why| why.contains("hiçbir şey çalıştırmadın")),
-            "in the folder: only the unchecked-change nudge"
-        );
     }
 
     #[test]
@@ -948,53 +625,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_server_tried_only_with_good_requests_goes_back_once_for_bad_ones() {
-        let mut ledger = Ledger::default();
-        ledger.record(
-            "write_file",
-            &json!({ "path": "/p/server.js" }),
-            true,
-            "",
-            None,
-        );
-        ledger.record(
-            "shell",
-            &json!({ "command": "curl -s localhost:3000/notes" }),
-            true,
-            r#"{"output":"{\"exitCode\":0,\"stdout\":\"[]\"}"}"#,
-            None,
-        );
-        assert!(ledger.turn_back().unwrap().contains("bozuk JSON"));
-        assert!(ledger.turn_back().is_none(), "once");
-
-        let mut ledger = Ledger::default();
-        ledger.record(
-            "write_file",
-            &json!({ "path": "/p/server.js" }),
-            true,
-            "",
-            None,
-        );
-        ledger.record(
-            "shell",
-            &json!({ "command": "curl -sf -d '{bad' localhost:3000/notes" }),
-            true,
-            r#"{"output":"{\"exitCode\":22,\"stdout\":\"HTTP/1.1 400 Bad Request\"}"}"#,
-            None,
-        );
-        assert!(
-            !ledger.unchecked_changes(),
-            "a 4xx to a bad request is a passing probe"
-        );
-        assert!(ledger.turn_back().is_none());
-        ledger.record(
-            "shell",
-            &json!({ "command": "curl -si localhost:3000/notes/x" }),
-            true,
-            r#"{"output":"{\"exitCode\":0,\"stdout\":\"HTTP/1.1 500 Internal\"}"}"#,
-            None,
-        );
-        assert!(ledger.unchecked_changes(), "a 5xx is a failure");
-    }
 }

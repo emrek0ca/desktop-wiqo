@@ -52,6 +52,10 @@ if (Test-Path $helper) {
   Write-Warning 'No agent-desktop.exe: this package cannot drive other apps.'
 }
 
+# The local agent's loop (Pi, pi-agent/build.sh windows-x64), beside Wiqo.exe where pi.rs looks.
+$pi = Join-Path $app 'binaries/wiqo-pi.exe'
+if (Test-Path $pi) { Copy-Item $pi $stage } else { throw 'No wiqo-pi.exe: build it with desktop/pi-agent/build.sh windows-x64.' }
+
 # Wiqo's own browser: the Playwright worker, run with the computer's Node.js (beside Wiqo.exe, where browser.rs looks).
 $worker = if ($env:WIQO_BROWSER_WORKER_DIR) { $env:WIQO_BROWSER_WORKER_DIR } else { Join-Path $desktop 'browser-worker' }
 if (Test-Path (Join-Path $worker 'index.mjs')) {

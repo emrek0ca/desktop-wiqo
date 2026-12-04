@@ -2,6 +2,7 @@
   "bundle": {
     "resources": {
       "binaries/agent-desktop.exe": "agent-desktop.exe",
+      "binaries/wiqo-pi.exe": "wiqo-pi.exe",
       "binaries/agent-desktop.LICENSE": "agent-desktop.LICENSE"
     }
   }

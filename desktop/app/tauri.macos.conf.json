@@ -4,6 +4,7 @@
       "files": {
         "Library/LaunchAgents/com.wiqo.desktop.login.plist": "launch-agent.plist",
         "MacOS/agent-desktop": "binaries/agent-desktop",
+        "MacOS/wiqo-pi": "binaries/wiqo-pi",
         "Resources/agent-desktop.LICENSE": "binaries/agent-desktop.LICENSE",
         "Resources/browser-worker/index.mjs": "../browser-worker/index.mjs",
         "Resources/browser-worker/downloads.mjs": "../browser-worker/downloads.mjs",

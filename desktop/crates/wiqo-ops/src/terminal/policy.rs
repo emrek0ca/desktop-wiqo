@@ -389,19 +389,30 @@ pub fn is_read_only(command: &str) -> bool {
     {
         return true;
     }
-    static SHAPES: OnceLock<(Regex, Regex, Regex)> = OnceLock::new();
-    let (absolute, redirect_ok, flags) = SHAPES.get_or_init(|| {
-        (
-            Regex::new(r#"(^|[\s"'=])/|[A-Za-z]:[\\/]|\\\\"#).unwrap(),
-            Regex::new(r">\s*/dev/null|>&1").unwrap(),
-            Regex::new(r"^-(delete|exec|execdir|ok|okdir|fprint)").unwrap(),
-        )
-    });
+    static ABSOLUTE: OnceLock<Regex> = OnceLock::new();
+    let absolute = ABSOLUTE.get_or_init(|| Regex::new(r#"(^|[\s"'=])/|[A-Za-z]:[\\/]|\\\\"#).unwrap());
     let text = command.replace("2>&1", "");
     // Read grants accept relative paths only: inspection commands cannot name an outside path.
     if text.contains("..") || text.contains('~') || text.contains('$') || absolute.is_match(&text) {
         return false;
     }
+    changes_nothing(command)
+}
+
+/// The command only reads, wherever it reads: no write, no redirect into a file, no program that changes something. Where it points is the grant's
+/// business (is_read_only); whether it changed anything is this.
+pub fn changes_nothing(command: &str) -> bool {
+    if is_powershell_read(command) {
+        return true;
+    }
+    static SHAPES: OnceLock<(Regex, Regex)> = OnceLock::new();
+    let (redirect_ok, flags) = SHAPES.get_or_init(|| {
+        (
+            Regex::new(r">\s*/dev/null|>&1").unwrap(),
+            Regex::new(r"^-(delete|exec|execdir|ok|okdir|fprint)").unwrap(),
+        )
+    });
+    let text = command.replace("2>&1", "");
     // zsh glob qualifiers `*(e:'cmd':)`, `=(cmd)` and PowerShell `(Cmd)` run code from inside an argument; a read never needs a group or a brace.
     if text.contains(['(', ')', '{', '}', '%']) {
         return false;
@@ -868,5 +879,21 @@ mod tests {
                 && masked.contains("ok line")
                 && !masked.contains("ghp_")
         );
+    }
+}
+
+#[cfg(test)]
+mod changes_nothing_tests {
+    use super::{changes_nothing, is_read_only};
+
+    #[test]
+    fn a_read_outside_the_folder_changes_nothing_but_needs_more_than_a_read_grant() {
+        for command in ["ls -d ~/Desktop/*/ 2>/dev/null", "ls /Users/someone/Desktop", "cat ~/notes.txt | head -5"] {
+            assert!(changes_nothing(command), "{command}");
+            assert!(!is_read_only(command), "{command}");
+        }
+        for command in ["mkdir -p ~/Desktop/matris", "ls > ~/out.txt", "rm -rf ~/Desktop/x", "find ~ -delete"] {
+            assert!(!changes_nothing(command), "{command}");
+        }
     }
 }

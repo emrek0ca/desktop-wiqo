@@ -25,6 +25,10 @@ echo "== helper that drives other apps (agent-desktop), signed so notarization a
 scripts/build-helper.sh universal-apple-darwin app/binaries
 codesign --force --options runtime --timestamp --sign "Developer ID Application: Osman Emre Koca (7SRKKF75MC)" app/binaries/agent-desktop
 
+echo "== the local agent's loop (Pi, wiqo-pi); its runtime compiles code at run time, so it is signed with JIT entitlements"
+pi-agent/build.sh universal
+codesign --force --options runtime --timestamp --entitlements pi-agent/entitlements.plist --sign "Developer ID Application: Osman Emre Koca (7SRKKF75MC)" app/binaries/wiqo-pi
+
 echo "== build $VERSION ($ARCH)"
 # Sign the updater archive after the app has been stapled.
 (cd app && cargo tauri build --target universal-apple-darwin --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}')

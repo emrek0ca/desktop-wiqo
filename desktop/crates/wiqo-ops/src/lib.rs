@@ -34,7 +34,7 @@ pub use files::installed_browsers;
 /// Takes back a file change by its undo id (terminal sessions call this for the phone's "Geri al").
 pub use files::undo::undo_file;
 pub use terminal::{
-    full_access, is_read_only, redact_secrets, set_full_access, windows_powershell,
+    changes_nothing, full_access, is_read_only, redact_secrets, set_full_access, windows_powershell,
 };
 
 /// Every operation this build implements, one module per area. `sessions` are the terminal sessions the `terminal` step runs in.
