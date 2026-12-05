@@ -2654,6 +2654,8 @@ pub enum DiscoverNoticeKind {
     PostReply,
     #[serde(rename = "verdict")]
     Verdict,
+    #[serde(rename = "invite_joined")]
+    InviteJoined,
     /// A value a newer server sends that this build does not know.
     #[serde(other)]
     Unrecognized,

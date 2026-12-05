@@ -1140,7 +1140,7 @@ DiscoverVerdict = Literal["worked", "partly", "failed"]
 
 DiscoverReplyKind = Literal["comment", "experience", "alternative", "feedback", "suggestion"]
 
-DiscoverNoticeKind = Literal["like", "comment", "reply", "follow", "copy", "remix", "published", "succeeded", "need", "idea", "solution", "post_reply", "verdict"]
+DiscoverNoticeKind = Literal["like", "comment", "reply", "follow", "copy", "remix", "published", "succeeded", "need", "idea", "solution", "post_reply", "verdict", "invite_joined"]
 
 DiscoverNoticeGroup = Literal["activity", "people", "problems"]
 

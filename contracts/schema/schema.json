@@ -4852,7 +4852,8 @@
         "idea",
         "solution",
         "post_reply",
-        "verdict"
+        "verdict",
+        "invite_joined"
       ]
     },
     "DiscoverNoticeGroup": {
