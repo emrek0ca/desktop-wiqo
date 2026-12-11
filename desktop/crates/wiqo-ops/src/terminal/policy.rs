@@ -390,7 +390,8 @@ pub fn is_read_only(command: &str) -> bool {
         return true;
     }
     static ABSOLUTE: OnceLock<Regex> = OnceLock::new();
-    let absolute = ABSOLUTE.get_or_init(|| Regex::new(r#"(^|[\s"'=])/|[A-Za-z]:[\\/]|\\\\"#).unwrap());
+    let absolute =
+        ABSOLUTE.get_or_init(|| Regex::new(r#"(^|[\s"'=])/|[A-Za-z]:[\\/]|\\\\"#).unwrap());
     let text = command.replace("2>&1", "");
     // Read grants accept relative paths only: inspection commands cannot name an outside path.
     if text.contains("..") || text.contains('~') || text.contains('$') || absolute.is_match(&text) {
@@ -888,11 +889,20 @@ mod changes_nothing_tests {
 
     #[test]
     fn a_read_outside_the_folder_changes_nothing_but_needs_more_than_a_read_grant() {
-        for command in ["ls -d ~/Desktop/*/ 2>/dev/null", "ls /Users/someone/Desktop", "cat ~/notes.txt | head -5"] {
+        for command in [
+            "ls -d ~/Desktop/*/ 2>/dev/null",
+            "ls /Users/someone/Desktop",
+            "cat ~/notes.txt | head -5",
+        ] {
             assert!(changes_nothing(command), "{command}");
             assert!(!is_read_only(command), "{command}");
         }
-        for command in ["mkdir -p ~/Desktop/matris", "ls > ~/out.txt", "rm -rf ~/Desktop/x", "find ~ -delete"] {
+        for command in [
+            "mkdir -p ~/Desktop/matris",
+            "ls > ~/out.txt",
+            "rm -rf ~/Desktop/x",
+            "find ~ -delete",
+        ] {
             assert!(!changes_nothing(command), "{command}");
         }
     }

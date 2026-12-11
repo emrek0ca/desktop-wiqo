@@ -26,7 +26,8 @@ use wiqo_core::engine::Engine;
 pub use browser::read_watched_page;
 /// Masks tokens and keys in text that leaves the computer (terminal output, a diagnostics bundle).
 pub use desktop_control::{
-    note_frontmost, set_cursor_sink, subscribe_cursor, stop_all as stop_desktop_control, CursorEvent,
+    note_frontmost, set_cursor_sink, stop_all as stop_desktop_control, subscribe_cursor,
+    CursorEvent,
 };
 /// What a batch of file changes would do, for the question before the person's yes ("Önce prova").
 pub use files::batch_preview;
@@ -60,13 +61,11 @@ pub fn register_all(engine: &mut Engine) -> Result<(), String> {
     engine.set_application_targets(apps::targets);
     let sessions = terminal::Sessions::new();
     engine.set_terminal(sessions.clone());
-    if engine.platform() == wiqo_contract::Platform::MacOs {
-        system::start_clipboard_history();
-    }
+    system::start_clipboard_history();
     // The full application list (Store apps too) is read once in the background, so the first "open Spotify" finds it.
     #[cfg(windows)]
     apps::warm();
-    // Some operations are listed for macOS only in operations.json (the server never sends them elsewhere yet), so they are left out on other systems.
+    // An operation runs only on the systems operations.json lists for it (macOS and Windows have the same set).
     let platform = engine.platform();
     all_operations(sessions)
         .into_iter()

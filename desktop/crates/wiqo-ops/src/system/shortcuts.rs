@@ -1,5 +1,11 @@
 //! Wiqo's own Shortcuts ("Wiqo Wi-Fi Aç" and the like): only those run, and the state they change is read back to say whether it worked.
 
+// On Windows `windows_shortcut` answers first; the Shortcuts app path after it is the Mac one.
+#![cfg_attr(
+    windows,
+    allow(unreachable_code, unused_imports, unused_variables, dead_code)
+)]
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -142,6 +148,8 @@ fn run_shortcut(_ctx: &Context, value: &Value) -> Result<Done> {
             "validation",
         ));
     }
+    #[cfg(windows)]
+    return windows_shortcut(&name);
     let mut command = crate::process::command("/usr/bin/shortcuts");
     command.args(["run", &name, "--output-type", "public.plain-text"]);
     let Some(out) = run_with_timeout(
@@ -218,4 +226,70 @@ mod tests {
             "INVALID_PAYLOAD"
         );
     }
+}
+
+/// Windows has no Shortcuts app: Wi-Fi and Bluetooth are switched through the system's radio API (no admin needed) and read back the same way.
+/// Focus modes have no public switch on Windows, so those answer that plainly.
+#[cfg(windows)]
+fn windows_shortcut(name: &str) -> Result<Done> {
+    let kind = if name.contains("Wi-Fi") {
+        "WiFi"
+    } else if name.contains("Bluetooth") {
+        "Bluetooth"
+    } else {
+        return Err(tool_failure(
+            "SHORTCUT_UNSUPPORTED",
+            "Odak modları Windows'ta dışarıdan açılıp kapatılamıyor; Bildirimler > Rahatsız etme ayarından değiştirilebilir.",
+        ));
+    };
+    let expected = if name.ends_with("Aç") { "on" } else { "off" };
+    let state = if expected == "on" { "On" } else { "Off" };
+    let script = format!(
+        "Add-Type -AssemblyName System.Runtime.WindowsRuntime; \
+         $await = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }} | Select-Object -First 1; \
+         function Await($op, $type) {{ $task = $await.MakeGenericMethod($type).Invoke($null, @($op)); $task.Wait(-1) | Out-Null; $task.Result }}; \
+         [Windows.Devices.Radios.Radio,Windows.System.Devices,ContentType=WindowsRuntime] | Out-Null; \
+         Await ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus]) | Out-Null; \
+         $radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]); \
+         $radio = $radios | Where-Object {{ $_.Kind -eq '{kind}' }} | Select-Object -First 1; if (-not $radio) {{ 'missing'; exit }}; \
+         Await ($radio.SetStateAsync('{state}')) ([Windows.Devices.Radios.RadioAccessStatus]) | Out-Null; Start-Sleep -Milliseconds 800; $radio.State.ToString()"
+    );
+    let mut command = crate::process::command(crate::terminal::shell::windows_powershell());
+    command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    let Some(out) = run_with_timeout(command, Duration::from_secs(20)) else {
+        return Err(WireError::new(
+            "SHORTCUT_TIMEOUT",
+            "İşlem süresi doldu.",
+            "timeout",
+        ));
+    };
+    let output = String::from_utf8_lossy(&out.stdout).trim().to_lowercase();
+    if output.ends_with("missing") {
+        return Err(tool_failure(
+            "SHORTCUT_UNSUPPORTED",
+            format!("Bu bilgisayarda {kind} donanımı bulunamadı."),
+        ));
+    }
+    let observed = if output.ends_with("on") {
+        Some("on")
+    } else if output.ends_with("off") {
+        Some("off")
+    } else {
+        None
+    };
+    let verified = observed == Some(expected);
+    let content = json!({ "shortcut": name, "output": output, "expectedState": expected, "observedState": observed, "verified": verified });
+    if !verified {
+        return Ok(Done::partial(
+            tool_failure(
+                "SHORTCUT_VERIFICATION_FAILED",
+                format!("{name} çalıştı ancak istenen durum doğrulanamadı."),
+            ),
+            data("shortcutResult", content),
+        ));
+    }
+    Ok(Done::new(
+        format!("{name} tamamlandı."),
+        Some(data("shortcutResult", content)),
+    ))
 }

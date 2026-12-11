@@ -3,7 +3,11 @@
     "resources": {
       "binaries/agent-desktop.exe": "agent-desktop.exe",
       "binaries/wiqo-pi.exe": "wiqo-pi.exe",
-      "binaries/agent-desktop.LICENSE": "agent-desktop.LICENSE"
+      "binaries/agent-desktop.LICENSE": "agent-desktop.LICENSE",
+      "../browser-worker/index.mjs": "browser-worker/index.mjs",
+      "../browser-worker/downloads.mjs": "browser-worker/downloads.mjs",
+      "../browser-worker/package.json": "browser-worker/package.json",
+      "../browser-worker/package-lock.json": "browser-worker/package-lock.json"
     }
   }
 }

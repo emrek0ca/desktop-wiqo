@@ -1,5 +1,11 @@
 //! The person's own Mac apps: Messages, Mail, Notes, Calendar and Reminders, driven by AppleScript (`crate::applescript`), so macOS asks once for
-//! Automation permission per app.
+//! Automation permission per app. On Windows the same operations go through `personal_windows.rs` (Outlook, the default mail and calendar apps).
+
+// On Windows each operation returns from `win` first; the AppleScript after it is the Mac path.
+#![cfg_attr(
+    windows,
+    allow(unreachable_code, unused_imports, unused_variables, dead_code)
+)]
 
 use std::sync::Arc;
 
@@ -11,6 +17,10 @@ use wiqo_core::engine::{Context, Lane};
 use crate::applescript::{date_lines, from_local, literal, optional, records, script};
 use crate::op::{data, error, payload, tool_failure, Blocking, Done, Result};
 use crate::Op;
+
+#[cfg(windows)]
+#[path = "personal_windows.rs"]
+mod win;
 
 pub(crate) fn operations() -> Vec<Op> {
     let (read, side) = (Lane::ReadOnly, Lane::SideEffect);
@@ -46,6 +56,8 @@ fn send_message(_ctx: &Context, value: &Value) -> Result<Done> {
             "validation",
         ));
     }
+    #[cfg(windows)]
+    return win::send_message(&message);
     let source = format!(
         "tell application \"Messages\"\nset targetService to 1st service whose service type = iMessage\nset targetBuddy to buddy {} of targetService\nsend {} to targetBuddy\nend tell",
         literal(&message.recipient),
@@ -80,6 +92,8 @@ fn send_email(_ctx: &Context, value: &Value) -> Result<Done> {
             "validation",
         ));
     }
+    #[cfg(windows)]
+    return win::send_email(&email);
     let source = format!(
         "tell application \"Mail\"\nset newMessage to make new outgoing message with properties {{subject:{}, content:{}, visible:false}}\ntell newMessage\nmake new to recipient at end of to recipients with properties {{address:{}}}\nsend\nend tell\nend tell",
         literal(&email.subject),
@@ -115,6 +129,8 @@ fn html_escape(text: &str) -> String {
 
 fn create_note(_ctx: &Context, value: &Value) -> Result<Done> {
     let note: Note = payload(value, "note", "not")?;
+    #[cfg(windows)]
+    return win::create_note(&note);
     // Notes bodies are HTML: one <div> per line keeps the line breaks, and the title leads the body the way the Notes app writes it.
     let body: String = std::iter::once(note.title.as_str())
         .chain(note.body.split('\n'))
@@ -152,6 +168,8 @@ fn event_info(fields: &[String]) -> Option<Value> {
 const EVENT_FIELDS: &str = "(uid of e) & f & (summary of e) & f & ((start date of e) as «class isot» as string) & f & ((end date of e) as «class isot» as string) & f & (name of c) & f & loc & r";
 
 fn list_calendar_events() -> Result<Done> {
+    #[cfg(windows)]
+    return win::list_calendar_events();
     let source = format!(
         "set f to character id 31\nset r to character id 30\nset out to \"\"\nset now to current date\nset later to now + 14 * days\n\
          tell application \"Calendar\"\nrepeat with c in calendars\ntry\nset evs to (every event of c whose start date ≥ now and start date ≤ later)\n\
@@ -198,6 +216,8 @@ fn create_calendar_event(_ctx: &Context, value: &Value) -> Result<Done> {
             "validation",
         ));
     }
+    #[cfg(windows)]
+    return win::create_calendar_event(&event);
     let target = match event
         .calendar_name
         .as_deref()
@@ -257,6 +277,8 @@ fn reminder_info(fields: &[String]) -> Value {
 }
 
 fn list_reminders() -> Result<Done> {
+    #[cfg(windows)]
+    return win::list_reminders();
     let source = format!(
         "set f to character id 31\nset r to character id 30\nset out to \"\"\nset cutoff to (current date) + 30 * days\ntell application \"Reminders\"\n\
          repeat with l in lists\nrepeat with m in (every reminder of l whose completed is false)\n{REMINDER_PARTS}\
@@ -298,6 +320,8 @@ struct Reminder {
 
 fn create_reminder(_ctx: &Context, value: &Value) -> Result<Done> {
     let reminder: Reminder = payload(value, "reminder", "hatırlatıcı")?;
+    #[cfg(windows)]
+    return win::create_reminder(&reminder);
     let list = match reminder
         .list_name
         .as_deref()
@@ -345,6 +369,8 @@ struct Complete {
 
 fn complete_reminder(_ctx: &Context, value: &Value) -> Result<Done> {
     let request: Complete = payload(value, "completeReminder", "hatırlatıcı")?;
+    #[cfg(windows)]
+    return win::complete_reminder(&request);
     let source = format!(
         "set f to character id 31\nset r to character id 30\ntell application \"Reminders\"\ntry\nset m to first reminder whose id is {}\non error\nerror \"NOT_FOUND\"\nend try\n\
          set completed of m to true\nset l to container of m\n{REMINDER_PARTS}return {REMINDER_FIELDS}\nend tell",

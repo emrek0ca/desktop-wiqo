@@ -1,5 +1,6 @@
 //! `executeCode`: a Python, JavaScript or shell snippet in an isolated scratch folder. On macOS the sandbox denies everything but reading the system
 //! and the toolchains and writing the scratch folder (network only when asked); work on the person's own files goes through terminal sessions instead.
+//! Windows has no such sandbox: the snippet runs as the person, in a scratch folder that is its working and temp folder, under the same time limit.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -101,9 +102,13 @@ fn execute(value: &Value) -> (Option<Value>, Option<WireError>) {
     if request.scope.eq_ignore_ascii_case("computer") {
         return (None, Some(permission("TERMINAL_GRANT_REQUIRED", "Bu bilgisayarda terminal komutu için onaylı klasör izni gerekiyor. Görevi terminal aracıyla yeniden isteyin.")));
     }
+    // Windows: the `py` launcher finds the installed Python, and the shell is PowerShell.
+    let windows = cfg!(windows);
     let (extension, interpreter) = match request.language.to_lowercase().as_str() {
+        "python" if windows => ("py", "py"),
         "python" => ("py", "python3"),
         "javascript" => ("js", "node"),
+        "shell" if windows => ("ps1", shell::windows_powershell()),
         "shell" => ("sh", "/bin/sh"),
         _ => {
             return (
@@ -145,7 +150,16 @@ fn execute(value: &Value) -> (Option<Value>, Option<WireError>) {
         );
     }
     let seconds = request.timeout_seconds.clamp(1, 50);
-    let mut argv: Vec<String> = if interpreter.starts_with('/') {
+    let mut argv: Vec<String> = if windows && extension == "ps1" {
+        vec![
+            interpreter.into(),
+            "-NoProfile".into(),
+            "-NonInteractive".into(),
+            "-ExecutionPolicy".into(),
+            "Bypass".into(),
+            "-File".into(),
+        ]
+    } else if windows || interpreter.starts_with('/') {
         vec![interpreter.into()]
     } else {
         vec!["/usr/bin/env".into(), interpreter.into()]
@@ -171,15 +185,25 @@ fn execute(value: &Value) -> (Option<Value>, Option<WireError>) {
         plain.args(&argv[1..]);
         plain
     };
-    let path = shell::interactive_path()
-        .unwrap_or_else(|| "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".into());
-    command
-        .current_dir(&directory)
-        .env_clear()
-        .envs([("PATH", path.as_str()), ("LANG", "en_US.UTF-8")])
-        .env("HOME", super::policy::home())
-        .env("TMPDIR", format!("{}/", directory.to_string_lossy()))
-        .env("PWD", &directory);
+    if windows {
+        // Windows programs need the system's own variables (SystemRoot, the Python launcher's registry lookups); the scratch folder is the temp.
+        command
+            .current_dir(&directory)
+            .env("TEMP", &directory)
+            .env("TMP", &directory)
+            .env("PYTHONIOENCODING", "utf-8");
+    } else {
+        let path = shell::interactive_path().unwrap_or_else(|| {
+            "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".into()
+        });
+        command
+            .current_dir(&directory)
+            .env_clear()
+            .envs([("PATH", path.as_str()), ("LANG", "en_US.UTF-8")])
+            .env("HOME", super::policy::home())
+            .env("TMPDIR", format!("{}/", directory.to_string_lossy()))
+            .env("PWD", &directory);
+    }
     let snapshot = shell::run(command, seconds, &Control::default());
     let _ = std::fs::remove_dir_all(&scratch);
     let output = snapshot.output(&request.language);

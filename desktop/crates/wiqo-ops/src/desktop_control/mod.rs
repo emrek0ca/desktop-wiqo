@@ -40,8 +40,8 @@ mod observe;
 mod session;
 
 use actions::*;
-pub use cursor::{set_cursor_sink, subscribe_cursor};
 use cursor::*;
+pub use cursor::{set_cursor_sink, subscribe_cursor};
 pub use guard::note_frontmost;
 use guard::*;
 use observe::*;
