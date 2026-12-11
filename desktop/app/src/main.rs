@@ -296,6 +296,15 @@ async fn reset_password(
     Ok(app.desktop.snapshot())
 }
 
+/// A system notification (Notification Center on the Mac, the Action Center on Windows): the window says when a reply or an approval is
+/// waiting while the person is in another app.
+#[tauri::command]
+fn notify(handle: AppHandle, title: String, body: String) {
+    use tauri_plugin_notification::NotificationExt;
+    let body: String = body.chars().take(240).collect();
+    let _ = handle.notification().builder().title(title).body(body).show();
+}
+
 #[tauri::command]
 fn voice_model_status(app: State<'_, App>) -> ear::ModelStatus {
     app.ear.status()
@@ -1266,6 +1275,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|handle, _, event| {
@@ -1289,6 +1299,7 @@ fn main() {
             discover_link: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
+            notify,
             snapshot,
             ui_ota::ui_version,
             adopt_session,
