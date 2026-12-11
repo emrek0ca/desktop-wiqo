@@ -989,6 +989,8 @@ ChatArtifact = TypedDict("ChatArtifact", {
     "sha256": str,
     "downloadURL": str,
     "expiresAt": str,
+    "pictureURL": NotRequired[str],
+    "sourcePageURL": NotRequired[str],
     "previews": NotRequired[List["ChatArtifact"]],
 })
 

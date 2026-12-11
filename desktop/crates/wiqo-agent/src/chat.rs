@@ -592,6 +592,19 @@ impl Chat {
         Ok(value)
     }
 
+    /// The session the interface signed in with (the phone app's screens on the desktop), so this computer's agent works for the same account.
+    pub async fn adopt(&self, token: &str) -> Result<String> {
+        let me = self.call(reqwest::Method::GET, "auth/me", None, Some(token)).await?;
+        let email = me["email"].as_str().unwrap_or("").to_string();
+        self.store(Some(Account { email: email.clone(), token: token.to_string() }), None)?;
+        Ok(email)
+    }
+
+    /// This computer's session, for the interface to start signed in.
+    pub fn session_token(&self) -> Option<String> {
+        self.token().ok()
+    }
+
     pub async fn sign_in(&self, email: &str, password: &str) -> Result<String> {
         let value = self
             .call(
@@ -1289,9 +1302,12 @@ impl Chat {
             "POST" => reqwest::Method::POST,
             "PUT" => reqwest::Method::PUT,
             "DELETE" => reqwest::Method::DELETE,
+            "PATCH" => reqwest::Method::PATCH,
             _ => bail!("Bu işlem yapılamıyor."),
         };
-        if !path.starts_with("code-sync/")
+        // Also the Ana Sayfa panels, which the phone's home page uses.
+        let allowed = path.starts_with("code-sync/") || path == "panels" || path.starts_with("panels/") || path.starts_with("panels?") || path == "billing/plans" || path == "billing/subscription";
+        if !allowed
             || path.contains("..")
             || path.contains('#')
             || path.chars().any(|c| c.is_whitespace() || c.is_control())

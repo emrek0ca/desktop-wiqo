@@ -140,6 +140,22 @@ async fn run(session: RemoteSession) -> anyhow::Result<()> {
             "message": "Bu Mac'te Wiqo'ya Erişilebilirlik izni ver (Sistem Ayarları › Gizlilik ve Güvenlik › Erişilebilirlik); görüntü gelir ama dokunuşlar gitmez." }).to_string())).await;
     }
 
+    // Wiqo's own cursor, told to the phone as a fraction of the screen with the action and its words: the card there draws where it goes and what it does.
+    let cursor_feed = {
+        let outgoing = outgoing.clone();
+        let mut moves = wiqo_ops::subscribe_cursor();
+        tokio::spawn(async move {
+            while let Ok(event) = moves.recv().await {
+                let (screen_width, screen_height) = remote::display_size();
+                let at = |value: Option<f64>, size: f64| value.filter(|_| size > 0.0).map(|point| (point / size).clamp(0.0, 1.0));
+                let line = json!({ "t": "cursor", "x": at(event.x, screen_width), "y": at(event.y, screen_height), "a": event.action, "l": event.label });
+                if outgoing.send(Message::text(line.to_string())).await.is_err() {
+                    break;
+                }
+            }
+        })
+    };
+
     // Input is put into the system on its own thread, in order, so a slow frame never delays a click.
     let (inputs, mut pending) = mpsc::unbounded_channel::<Input>();
     let injector = std::thread::spawn(move || {
@@ -234,6 +250,7 @@ async fn run(session: RemoteSession) -> anyhow::Result<()> {
     }
 
     capture.abort();
+    cursor_feed.abort();
     drop(inputs);
     drop(outgoing);
     let _ = writer.await;

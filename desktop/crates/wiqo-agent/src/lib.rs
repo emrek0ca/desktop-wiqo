@@ -1,7 +1,7 @@
 //! One Wiqo desktop, ready to use from a window or a terminal: it opens its state, pairs with a phone, keeps the server connection, and tells what happens.
 //! The app (Tauri) and the `wiqo-agent` command are two faces of this same object; neither has logic of its own.
 
-pub use wiqo_ops::{set_cursor_sink, CursorEvent};
+pub use wiqo_ops::{set_cursor_sink, subscribe_cursor, CursorEvent};
 
 pub mod chat;
 pub mod diagnostics;
@@ -1268,6 +1268,13 @@ impl Desktop {
     /// Signs in to the person's Wiqo account and makes this computer one of the account's devices (online at once, no phone needed).
     pub async fn sign_in(self: &Arc<Self>, email: &str, password: &str) -> Result<String> {
         let email = self.chat.sign_in(email, password).await?;
+        self.link_device().await?;
+        Ok(email)
+    }
+
+    /// Takes the interface's session and makes this computer the account's device, as `sign_in` does.
+    pub async fn adopt_session(self: &Arc<Self>, token: &str) -> Result<String> {
+        let email = self.chat.adopt(token).await?;
         self.link_device().await?;
         Ok(email)
     }

@@ -14,6 +14,7 @@ mod ear;
 mod login_item;
 mod package;
 mod symbols;
+mod ui_ota;
 
 /// The login item starts Wiqo with this: straight to the tray, no window.
 const HIDDEN_ARG: &str = "--hidden";
@@ -224,6 +225,25 @@ async fn chat_interrupted(app: State<'_, App>) -> Reply<Vec<serde_json::Value>> 
 async fn sign_in(app: State<'_, App>, email: String, password: String) -> Reply<Snapshot> {
     app.desktop.sign_in(&email, &password).await.map_err(text)?;
     Ok(app.desktop.snapshot())
+}
+
+/// The interface (the phone app's screens) signed in: this computer joins with the same session.
+#[tauri::command]
+async fn adopt_session(app: State<'_, App>, token: String) -> Reply<Snapshot> {
+    app.desktop.adopt_session(&token).await.map_err(text)?;
+    Ok(app.desktop.snapshot())
+}
+
+/// Errors from the interface (the phone app's screens) go to desktop.log, so a blank window can be explained.
+#[tauri::command]
+fn ui_log(message: String) {
+    tracing::warn!("ui: {}", message.chars().take(4000).collect::<String>());
+}
+
+/// This computer's session, so the interface opens signed in.
+#[tauri::command]
+fn session_token(app: State<'_, App>) -> Option<String> {
+    app.desktop.chat.session_token()
 }
 
 #[tauri::command]
@@ -1270,6 +1290,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             snapshot,
+            ui_ota::ui_version,
+            adopt_session,
+            session_token,
+            ui_log,
             skills_list,
             missions_call,
             discover_image,
@@ -1364,6 +1388,11 @@ fn main() {
             install_update
         ])
         .setup(move |app| {
+            ui_ota::watch(app.handle().clone());
+            // The window draws the phone app's screens, sized for a hand-held screen; at 86% they match a Mac app's text and controls.
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_zoom(0.86);
+            }
             {
                 use tauri_plugin_global_shortcut::GlobalShortcutExt;
                 // Another app may already hold it; the window's own "İşi durdur" still works, and so does touching the mouse.
@@ -1453,6 +1482,10 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
+        .run({
+            let mut context = tauri::generate_context!();
+            ui_ota::install(&mut context);
+            context
+        })
         .expect("Wiqo could not start");
 }

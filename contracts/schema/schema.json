@@ -4217,6 +4217,12 @@
         "expiresAt": {
           "type": "string"
         },
+        "pictureURL": {
+          "type": "string"
+        },
+        "sourcePageURL": {
+          "type": "string"
+        },
         "previews": {
           "type": "array",
           "items": {

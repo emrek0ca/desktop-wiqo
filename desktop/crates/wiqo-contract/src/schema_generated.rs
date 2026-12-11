@@ -2230,6 +2230,10 @@ pub struct ChatArtifact {
     pub download_u_r_l: String,
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
+    #[serde(rename = "pictureURL", default, skip_serializing_if = "Option::is_none")]
+    pub picture_u_r_l: Option<String>,
+    #[serde(rename = "sourcePageURL", default, skip_serializing_if = "Option::is_none")]
+    pub source_page_u_r_l: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previews: Option<Vec<ChatArtifact>>,
 }

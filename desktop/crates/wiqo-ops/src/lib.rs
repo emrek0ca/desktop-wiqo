@@ -26,7 +26,7 @@ use wiqo_core::engine::Engine;
 pub use browser::read_watched_page;
 /// Masks tokens and keys in text that leaves the computer (terminal output, a diagnostics bundle).
 pub use desktop_control::{
-    note_frontmost, set_cursor_sink, stop_all as stop_desktop_control, CursorEvent,
+    note_frontmost, set_cursor_sink, subscribe_cursor, stop_all as stop_desktop_control, CursorEvent,
 };
 /// What a batch of file changes would do, for the question before the person's yes ("Önce prova").
 pub use files::batch_preview;

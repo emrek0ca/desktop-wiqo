@@ -13,16 +13,34 @@ pub fn set_cursor_sink(sink: CursorSink) {
     let _ = CURSOR_SINK.set(sink);
 }
 
+static FEED: OnceLock<tokio::sync::broadcast::Sender<CursorEvent>> = OnceLock::new();
+
+fn feed() -> &'static tokio::sync::broadcast::Sender<CursorEvent> {
+    FEED.get_or_init(|| tokio::sync::broadcast::channel(32).0)
+}
+
+/// Every move of Wiqo's cursor, for anyone watching (the live screen sent to the phone draws it there). Nobody listening costs nothing.
+pub fn subscribe_cursor() -> tokio::sync::broadcast::Receiver<CursorEvent> {
+    feed().subscribe()
+}
+
+/// Tells the watchers about a move; used by the drag path too.
+pub(super) fn publish(event: &CursorEvent) {
+    let _ = feed().send(event.clone());
+}
+
 pub(super) fn show_cursor(at: Option<[f64; 2]>, action: &'static str, label: &str) {
-    let Some(sink) = CURSOR_SINK.get() else {
-        return;
-    };
-    sink(CursorEvent {
+    let event = CursorEvent {
         x: at.map(|point| point[0]),
         y: at.map(|point| point[1]),
         action,
         label: label.to_string(),
-    });
+    };
+    publish(&event);
+    let Some(sink) = CURSOR_SINK.get() else {
+        return;
+    };
+    sink(event);
     if at.is_some() {
         std::thread::sleep(CURSOR_TRAVEL);
     }
