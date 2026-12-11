@@ -6,6 +6,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 RN="${WIQO_RN:-$HOME/Desktop/mobile-wiqo/RovaAndroidRN}"
 OUT="$HERE/app/dist-ui"
+# Without the phone app's source (CI) the committed build in app/dist-ui is used as it is.
+if [ ! -x "$RN/scripts/export-desktop.sh" ] && [ -f "$OUT/index.html" ]; then echo "using the committed interface in $OUT"; exit 0; fi
 rm -rf "$OUT"
 "$RN/scripts/export-desktop.sh" "$OUT"
 cp -R "$HERE"/app/side-windows/. "$OUT/"

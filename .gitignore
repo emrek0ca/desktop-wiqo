@@ -4,4 +4,3 @@ node_modules/
 *.key
 *.p12
 *.pem
-desktop/app/dist-ui/

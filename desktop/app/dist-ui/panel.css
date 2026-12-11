@@ -1,0 +1,4 @@
+html, body.panel-body { background: transparent; margin: 0; height: 100%; overflow: hidden; }
+#mascot { width: 72px; height: 72px; object-fit: contain; display: block; cursor: pointer; animation: bob 1.2s ease-in-out infinite; filter: drop-shadow(0 4px 8px rgba(0,0,0,.25)); }
+body.waiting #mascot { animation-duration: .6s; }
+@keyframes bob { 50% { transform: translateY(-4px); } }

@@ -7720,7 +7720,7 @@ dependencies = [
 
 [[package]]
 name = "wiqo-agent"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7754,7 +7754,7 @@ dependencies = [
 
 [[package]]
 name = "wiqo-contract"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -7771,7 +7771,7 @@ dependencies = [
 
 [[package]]
 name = "wiqo-core"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -7796,7 +7796,7 @@ dependencies = [
 
 [[package]]
 name = "wiqo-desktop"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "base64 0.22.1",
  "dirs 6.0.0",
@@ -7830,7 +7830,7 @@ dependencies = [
 
 [[package]]
 name = "wiqo-ops"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "arboard",
