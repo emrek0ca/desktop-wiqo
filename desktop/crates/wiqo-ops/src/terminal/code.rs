@@ -1,6 +1,6 @@
 //! `executeCode`: a Python, JavaScript or shell snippet in an isolated scratch folder. On macOS the sandbox denies everything but reading the system
 //! and the toolchains and writing the scratch folder (network only when asked); work on the person's own files goes through terminal sessions instead.
-//! Windows has no such sandbox: the snippet runs as the person, in a scratch folder that is its working and temp folder, under the same time limit.
+//! On Windows it runs at Low integrity (low_integrity.rs): it can write only its scratch folder; the network stays open there.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -204,6 +204,12 @@ fn execute(value: &Value) -> (Option<Value>, Option<WireError>) {
             .env("TMPDIR", format!("{}/", directory.to_string_lossy()))
             .env("PWD", &directory);
     }
+    #[cfg(windows)]
+    let snapshot = {
+        drop(command);
+        super::low_integrity::run(&argv, &directory, seconds)
+    };
+    #[cfg(not(windows))]
     let snapshot = shell::run(command, seconds, &Control::default());
     let _ = std::fs::remove_dir_all(&scratch);
     let output = snapshot.output(&request.language);

@@ -3,6 +3,8 @@
 //! command policy, and an undo record for file changes.
 
 pub(crate) mod code;
+#[cfg(windows)]
+mod low_integrity;
 mod edit;
 mod jobs;
 mod policy;
