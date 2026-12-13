@@ -1237,12 +1237,13 @@ impl Chat {
             );
         }
         let mut bytes = response.bytes_stream();
-        let mut buffer = String::new();
+        let mut buffer: Vec<u8> = Vec::new();
         while let Some(chunk) = bytes.next().await {
             let Ok(chunk) = chunk else { break };
-            buffer.push_str(&String::from_utf8_lossy(&chunk));
-            while let Some(end) = buffer.find('\n') {
-                let line: String = buffer.drain(..=end).collect();
+            // Whole lines are decoded, never a piece: a letter of two bytes may lie across two pieces.
+            buffer.extend_from_slice(&chunk);
+            while let Some(end) = buffer.iter().position(|byte| *byte == b'\n') {
+                let line = String::from_utf8_lossy(&buffer.drain(..=end).collect::<Vec<u8>>()).into_owned();
                 let Some(event) = parse_event_line(&line) else {
                     continue;
                 };
@@ -1946,13 +1947,14 @@ impl Chat {
             );
         }
         let mut bytes = response.bytes_stream();
-        let mut buffer = String::new();
+        let mut buffer: Vec<u8> = Vec::new();
         // Silence longer than the server's own pings allow is a dead connection: the answer is then followed from the server's record.
         while let Ok(Some(chunk)) = tokio::time::timeout(SILENCE, bytes.next()).await {
             let Ok(chunk) = chunk else { break };
-            buffer.push_str(&String::from_utf8_lossy(&chunk));
-            while let Some(end) = buffer.find('\n') {
-                let line: String = buffer.drain(..=end).collect();
+            // Whole lines are decoded, never a piece: a letter of two bytes may lie across two pieces.
+            buffer.extend_from_slice(&chunk);
+            while let Some(end) = buffer.iter().position(|byte| *byte == b'\n') {
+                let line = String::from_utf8_lossy(&buffer.drain(..=end).collect::<Vec<u8>>()).into_owned();
                 let Some(payload) = line.trim().strip_prefix("data:") else {
                     continue;
                 };

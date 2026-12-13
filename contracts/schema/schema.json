@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Wiqo wire schema",
-  "x-wiqo-schema-version": "1.7.0",
+  "x-wiqo-schema-version": "1.10.0",
   "$defs": {
     "JsonObject": {
       "type": "object",
@@ -970,6 +970,13 @@
           "items": {
             "$ref": "#/$defs/AskAnswer"
           }
+        },
+        "pc": {
+          "type": "string",
+          "enum": [
+            "offer",
+            "work"
+          ]
         }
       },
       "required": [
@@ -1051,6 +1058,26 @@
       },
       "required": [
         "questions"
+      ],
+      "additionalProperties": false
+    },
+    "PcChatOpen": {
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversationId",
+        "request",
+        "from"
       ],
       "additionalProperties": false
     },
@@ -2167,6 +2194,9 @@
         },
         "ask": {
           "$ref": "#/$defs/AskSet"
+        },
+        "pcChat": {
+          "$ref": "#/$defs/PcChatOpen"
         }
       },
       "required": [
@@ -4463,6 +4493,9 @@
         "ask": {
           "$ref": "#/$defs/AskSet"
         },
+        "pcChat": {
+          "$ref": "#/$defs/PcChatOpen"
+        },
         "cards": {
           "type": "array",
           "items": {
@@ -4747,6 +4780,34 @@
         "cancelled"
       ]
     },
+    "WriterStep": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "at": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "Milliseconds since the epoch."
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What this step did, one line each: files written, checks, problems found."
+        }
+      },
+      "required": [
+        "text",
+        "at",
+        "details"
+      ],
+      "additionalProperties": false,
+      "description": "One step of a code-writing job, in the order it happened."
+    },
     "WriterJob": {
       "type": "object",
       "properties": {
@@ -4767,6 +4828,13 @@
         },
         "progress": {
           "type": "string"
+        },
+        "steps": {
+          "description": "Every step so far, so a phone that was closed still reads what happened meanwhile.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WriterStep"
+          }
         },
         "contract": {
           "description": "A new project's PROJE.md, as soon as its plan exists (before the code): the contract the project is written to.",

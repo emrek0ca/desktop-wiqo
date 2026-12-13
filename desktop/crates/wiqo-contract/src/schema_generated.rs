@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The contract version these types were generated from (src/schema/wire.ts SCHEMA_VERSION).
-pub const SCHEMA_VERSION: &str = "1.7.0";
+pub const SCHEMA_VERSION: &str = "1.10.0";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StepStatus {
@@ -549,6 +549,17 @@ pub enum AskSetState {
     Unrecognized,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AskSetPc {
+    #[serde(rename = "offer")]
+    Offer,
+    #[serde(rename = "work")]
+    Work,
+    /// A value a newer server sends that this build does not know.
+    #[serde(other)]
+    Unrecognized,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskSet {
     pub id: String,
@@ -559,6 +570,8 @@ pub struct AskSet {
     pub state: AskSetState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<Vec<AskAnswer>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pc: Option<AskSetPc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -584,6 +597,14 @@ pub struct AskDraftQuestionsItem {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskDraft {
     pub questions: Vec<AskDraftQuestionsItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PcChatOpen {
+    #[serde(rename = "conversationId")]
+    pub conversation_id: String,
+    pub request: String,
+    pub from: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1138,6 +1159,8 @@ pub struct DoneEvent {
     pub private_kept: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<AskSet>,
+    #[serde(rename = "pcChat", default, skip_serializing_if = "Option::is_none")]
+    pub pc_chat: Option<PcChatOpen>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2397,6 +2420,8 @@ pub struct ChatTurn {
     pub private_kept: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<AskSet>,
+    #[serde(rename = "pcChat", default, skip_serializing_if = "Option::is_none")]
+    pub pc_chat: Option<PcChatOpen>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cards: Option<Vec<UiDoc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2558,6 +2583,14 @@ pub enum WriterJobPhase {
     Unrecognized,
 }
 
+/// One step of a code-writing job, in the order it happened.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WriterStep {
+    pub text: String,
+    pub at: i64,
+    pub details: Vec<String>,
+}
+
 /// A code-writing job as the phone polls it: where it stands, the contract once planned, and the files when done.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WriterJob {
@@ -2568,6 +2601,8 @@ pub struct WriterJob {
     pub phase: WriterJobPhase,
     pub agreement: WriterAgreement,
     pub progress: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<WriterStep>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract: Option<String>,
     pub error: Option<String>,
@@ -6370,10 +6405,12 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "AskAnswer" => serde_json::from_str::<AskAnswer>(text).map(|_| true),
         "AskSetWaiting" => serde_json::from_str::<AskSetWaiting>(text).map(|_| true),
         "AskSetState" => serde_json::from_str::<AskSetState>(text).map(|_| true),
+        "AskSetPc" => serde_json::from_str::<AskSetPc>(text).map(|_| true),
         "AskSet" => serde_json::from_str::<AskSet>(text).map(|_| true),
         "AskReply" => serde_json::from_str::<AskReply>(text).map(|_| true),
         "AskDraftQuestionsItem" => serde_json::from_str::<AskDraftQuestionsItem>(text).map(|_| true),
         "AskDraft" => serde_json::from_str::<AskDraft>(text).map(|_| true),
+        "PcChatOpen" => serde_json::from_str::<PcChatOpen>(text).map(|_| true),
         "AgentTaskArtifactInfoKind" => serde_json::from_str::<AgentTaskArtifactInfoKind>(text).map(|_| true),
         "AgentTaskArtifactInfo" => serde_json::from_str::<AgentTaskArtifactInfo>(text).map(|_| true),
         "AgentTaskArtifactKind" => serde_json::from_str::<AgentTaskArtifactKind>(text).map(|_| true),
@@ -6500,6 +6537,7 @@ pub fn decodes(name: &str, text: &str) -> Result<bool, serde_json::Error> {
         "WriterAgreement" => serde_json::from_str::<WriterAgreement>(text).map(|_| true),
         "WriterJobStatus" => serde_json::from_str::<WriterJobStatus>(text).map(|_| true),
         "WriterJobPhase" => serde_json::from_str::<WriterJobPhase>(text).map(|_| true),
+        "WriterStep" => serde_json::from_str::<WriterStep>(text).map(|_| true),
         "WriterJob" => serde_json::from_str::<WriterJob>(text).map(|_| true),
         "DiscoverPostKind" => serde_json::from_str::<DiscoverPostKind>(text).map(|_| true),
         "DiscoverVisibility" => serde_json::from_str::<DiscoverVisibility>(text).map(|_| true),

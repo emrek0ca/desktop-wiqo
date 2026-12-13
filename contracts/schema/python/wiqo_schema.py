@@ -6,7 +6,7 @@ try:
 except ImportError:  # Python < 3.11
     from typing_extensions import NotRequired  # type: ignore
 
-SCHEMA_VERSION = "1.7.0"
+SCHEMA_VERSION = "1.10.0"
 
 JsonObject = Dict[str, Any]
 
@@ -251,6 +251,8 @@ AskSetWaiting = Literal["chat", "task"]
 
 AskSetState = Literal["open", "answered", "expired"]
 
+AskSetPc = Literal["offer", "work"]
+
 AskSet = TypedDict("AskSet", {
     "id": str,
     "questions": List["AskQuestion"],
@@ -258,6 +260,7 @@ AskSet = TypedDict("AskSet", {
     "taskId": NotRequired[str],
     "state": "AskSetState",
     "answers": NotRequired[List["AskAnswer"]],
+    "pc": NotRequired["AskSetPc"],
 })
 
 AskReply = TypedDict("AskReply", {
@@ -275,6 +278,12 @@ AskDraftQuestionsItem = TypedDict("AskDraftQuestionsItem", {
 
 AskDraft = TypedDict("AskDraft", {
     "questions": List["AskDraftQuestionsItem"],
+})
+
+PcChatOpen = TypedDict("PcChatOpen", {
+    "conversationId": str,
+    "request": str,
+    "from": str,
 })
 
 AgentTaskArtifactInfoKind = Literal["document", "spreadsheet", "pdf", "image", "chart", "table", "data", "video"]
@@ -536,6 +545,7 @@ DoneEvent = TypedDict("DoneEvent", {
     "agentTask": NotRequired["AgentTaskSummary"],
     "privateKept": NotRequired[int],
     "ask": NotRequired["AskSet"],
+    "pcChat": NotRequired["PcChatOpen"],
 })
 
 StreamEvent = Union["DeltaEvent", "ResetEvent", "NoteEvent", "ThinkingEvent", "StatusEvent", "ActivityEvent", "StepUpdateEvent", "WidgetUpdateEvent", "ConfirmationNeededEvent", "UsageEvent", "ErrorEvent", "LocationRequiredEvent", "PcApprovalSettledEvent", "DoneEvent", "UiDocEvent", "UiPatchEvent", "UiPlaceEvent", "ReactionEvent"]
@@ -1056,6 +1066,7 @@ ChatTurn = TypedDict("ChatTurn", {
     "agentTask": NotRequired["AgentTaskSummary"],
     "privateKept": NotRequired[int],
     "ask": NotRequired["AskSet"],
+    "pcChat": NotRequired["PcChatOpen"],
     "cards": NotRequired[List["UiDoc"]],
     "blocks": NotRequired[List["UiBlock"]],
     "deferredTask": NotRequired["DeferredTaskSummary"],
@@ -1121,6 +1132,12 @@ WriterJobStatus = Literal["queued", "running", "done", "failed", "cancelled"]
 
 WriterJobPhase = Literal["queued", "writing", "checking", "awaiting_device_check", "device_verified", "device_failed", "done", "failed", "cancelled"]
 
+WriterStep = TypedDict("WriterStep", {
+    "text": str,
+    "at": int,
+    "details": List[str],
+})
+
 WriterJob = TypedDict("WriterJob", {
     "id": str,
     "taskId": str,
@@ -1128,6 +1145,7 @@ WriterJob = TypedDict("WriterJob", {
     "phase": "WriterJobPhase",
     "agreement": "WriterAgreement",
     "progress": str,
+    "steps": NotRequired[List["WriterStep"]],
     "contract": NotRequired[str],
     "error": Optional[str],
     "errorCode": Optional[str],
