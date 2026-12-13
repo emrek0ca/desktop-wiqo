@@ -426,7 +426,14 @@ impl Relay {
                 return;
             }
             self.observer.state(&ConnectionState::Connecting);
-            match self.session().await {
+            let online = std::sync::atomic::AtomicBool::new(false);
+            let ended = self.session(&online).await;
+            // A connection that was up and then dropped is tried again at once. Without this the pause only grew (a session never ends with `Ok`), and
+            // after a few drops every one of them left the computer unreachable for half a minute.
+            if online.into_inner() {
+                pause = Duration::from_secs(1);
+            }
+            match ended {
                 Ok(()) => pause = Duration::from_secs(1),
                 Err(error) => {
                     tracing::warn!("relay: {error}");
@@ -471,7 +478,7 @@ impl Relay {
         Ok(tokens.access_token)
     }
 
-    async fn session(&self) -> Result<(), String> {
+    async fn session(&self, online: &std::sync::atomic::AtomicBool) -> Result<(), String> {
         let token = self.fresh_token().await?;
         let mut request = self
             .api
@@ -494,6 +501,7 @@ impl Relay {
             self.runtime.identity.device_id
         );
         self.observer.state(&ConnectionState::Online);
+        online.store(true, std::sync::atomic::Ordering::Relaxed);
 
         // Frames for the phones leave through one channel, so any number of commands can run at once and still write to the socket one at a time.
         let (outgoing, mut answers) = mpsc::channel::<String>(64);

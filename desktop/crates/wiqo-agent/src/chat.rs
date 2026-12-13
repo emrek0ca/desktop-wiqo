@@ -23,6 +23,7 @@ mod digest;
 mod discover;
 mod discover_media;
 mod ledger;
+pub(crate) mod sessions;
 mod local;
 mod pi;
 mod memory;
@@ -395,6 +396,8 @@ pub struct Chat {
     discover_media: discover_media::DiscoverMedia,
     /// The running turns' stops, under each name a turn is known by: its first request's id and its task's id.
     stops: Mutex<HashMap<String, Arc<Stop>>>,
+    /// What a paired phone sees of the turns running here.
+    pub sessions: sessions::Sessions,
     local_tasks: Mutex<HashSet<std::path::PathBuf>>,
     account_changed: tokio::sync::Notify,
     verifier: Mutex<Option<String>>,
@@ -437,6 +440,7 @@ impl Chat {
                 .unwrap_or_default(),
             discover_media: discover_media::DiscoverMedia::new(),
             stops: Mutex::new(HashMap::new()),
+            sessions: Default::default(),
             local_tasks: Mutex::new(HashSet::new()),
             account_changed: tokio::sync::Notify::new(),
             verifier: Mutex::new(None),
@@ -1571,6 +1575,13 @@ impl Chat {
                 stops.insert(name.clone(), stop.clone());
             }
         }
+        if !self.sessions.begin(turn, &request_id, conversation, text) {
+            self.stops
+                .lock()
+                .expect("stops lock")
+                .retain(|_, current| !Arc::ptr_eq(current, &stop));
+            bail!("Bu sohbette bir iş sürüyor. Bitince yazabilirsin.");
+        }
         let outcome = self
             .turn(
                 engine,
@@ -1590,6 +1601,8 @@ impl Chat {
                 &stop,
             )
             .await;
+        let failed = outcome.as_ref().err().map(|error| error.to_string());
+        self.sessions.end(turn, failed.as_deref());
         // Drop every alias, including a canonical task id received in a resume handoff.
         self.stops
             .lock()
@@ -1621,6 +1634,7 @@ impl Chat {
             if let Asker::Phone { forward, .. } = asker {
                 forward(event.clone());
             }
+            self.sessions.record(turn, &event);
             let _ = events.send(Event::Chat {
                 turn: turn.to_string(),
                 event,

@@ -48,6 +48,20 @@
         "fields": [],
         "answer": "One approvalRequest frame for every question of a phone's message or a background task that still waits (the same approvalId, expiresAt unchanged, no push). None waits: no frame. A phone asks when it opens (from the approval push or by itself), so a question raised while its app was closed can still be answered."
       },
+      "sessionsOpen": {
+        "payloadKind": "sessionsOpen",
+        "fields": [],
+        "answer": "One sessions frame: the chats this computer's app lists, each with whether it runs or waits for a yes here. allowed is false when the person turned phone access off on the computer (then the list is empty)."
+      },
+      "sessionWatch": {
+        "payloadKind": "sessionWatch",
+        "fields": [
+          "conversationId",
+          "fresh",
+          "on"
+        ],
+        "answer": "on true: the phone reads along with this chat for 50 s (it says so again every 20 s). With fresh, or when it was not watching, a sessionState frame first; then a sessionEvent frame for every event of a turn of this chat, its questions and their answers, numbered from the state's seq. A gap in the numbers: ask again with fresh. on false: stop."
+      },
       "remoteScreen": {
         "payloadKind": "remoteScreen",
         "fields": [
@@ -92,6 +106,21 @@
       ],
       "jobFinished": [
         "job"
+      ],
+      "sessions": [
+        "allowed",
+        "sessions"
+      ],
+      "sessionState": [
+        "conversationId",
+        "seq",
+        "running",
+        "approvals"
+      ],
+      "sessionEvent": [
+        "conversationId",
+        "seq",
+        "event"
       ]
     }
   }

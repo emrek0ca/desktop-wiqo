@@ -81,6 +81,43 @@ pub fn log_file() -> Option<std::fs::File> {
 
 pub const DEFAULT_SERVER: &str = "https://api.wiqoai.com";
 const ACTIVITY_KEPT: usize = 100;
+const TAKEN_KEPT: usize = 200;
+const SESSIONS_SENT: usize = 60;
+
+/// The window's conversation list as the phone's session rows: agents' own threads and other computers' chats are left out; what runs or waits here
+/// comes first.
+fn session_rows(
+    listed: &serde_json::Value,
+    device: &str,
+    state: impl Fn(&str) -> (bool, bool),
+) -> Vec<serde_json::Value> {
+    let mut rows: Vec<serde_json::Value> = listed["conversations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let id = item["id"].as_str()?;
+            let lower = id.to_ascii_lowercase();
+            if lower.starts_with("agent-")
+                || (lower.starts_with("pc-") && !lower.starts_with(&format!("pc-{device}-")))
+            {
+                return None;
+            }
+            let (running, waiting) = state(id);
+            Some(serde_json::json!({
+                "id": id,
+                "title": item["title"].as_str().unwrap_or("").chars().take(120).collect::<String>(),
+                "preview": item["preview"].as_str().unwrap_or("").chars().take(160).collect::<String>(),
+                "updatedAt": item["updatedAt"],
+                "running": running,
+                "waiting": waiting,
+            }))
+        })
+        .collect();
+    rows.sort_by_key(|row| !(row["running"] == true || row["waiting"] == true));
+    rows.truncate(SESSIONS_SENT);
+    rows
+}
 
 /// What the window shows and the tray summarises.
 #[derive(Debug, Clone, Serialize)]
@@ -624,6 +661,8 @@ pub struct Desktop {
     /// Taken once by `connect`: the job events the terminal emitted, forwarded to the server as `pcJobEvent`.
     job_events: Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<serde_json::Value>>>,
     resume_scan: tokio::sync::Mutex<()>,
+    /// The phones' messages taken lately (request ids).
+    taken: Mutex<VecDeque<String>>,
     permissions: Arc<permissions::Permissions>,
     pub chat: chat::Chat,
 }
@@ -733,6 +772,7 @@ impl Desktop {
             relay: Mutex::new(None),
             job_events: Mutex::new(Some(job_reader)),
             resume_scan: tokio::sync::Mutex::new(()),
+            taken: Mutex::new(VecDeque::new()),
         }))
     }
 
@@ -931,7 +971,7 @@ impl Desktop {
                 answer_to.map(|(_, question)| question),
                 attachments,
                 &chat::Asker::Window { mission, cards },
-                &self.approver(None),
+                &self.approver(None, conversation),
             )
             .await;
         let error = outcome.err().map(|error| error.to_string());
@@ -942,13 +982,19 @@ impl Desktop {
     }
 
     /// The yes a turn's steps wait for (`ask`), for the window's turn or a phone's message (`request_id`).
-    fn approver(self: &Arc<Self>, request_id: Option<String>) -> Box<chat::Approve> {
+    fn approver(
+        self: &Arc<Self>,
+        request_id: Option<String>,
+        conversation: &str,
+    ) -> Box<chat::Approve> {
         let desktop = self.clone();
+        let conversation = conversation.to_string();
         Box::new(move |kind: String, detail: String| {
-            let (desktop, request_id) = (desktop.clone(), request_id.clone());
+            let (desktop, request_id, conversation) =
+                (desktop.clone(), request_id.clone(), conversation.clone());
             Box::pin(async move {
                 desktop
-                    .ask_decision(&kind, &detail, request_id.as_deref())
+                    .ask_in(&kind, &detail, request_id.as_deref(), Some(&conversation))
                     .await
             })
         })
@@ -960,6 +1006,16 @@ impl Desktop {
         let Some(mut inbox) = self.inbox.lock().expect("inbox lock").take() else {
             return;
         };
+        if let Some(mut frames) = self.chat.sessions.queue() {
+            let outbox = self.runtime.outbox.clone();
+            tokio::spawn(async move {
+                while let Some(frame) = frames.recv().await {
+                    outbox
+                        .deliver(&wiqo_core::relay::to_phone(frame, None))
+                        .await;
+                }
+            });
+        }
         while let Some(item) = inbox.recv().await {
             let request = match item {
                 Inbox::Phone(request) => request,
@@ -1042,6 +1098,21 @@ impl Desktop {
                 // A phone that just opened asks what still waits for its yes: each open question of a phone's message or a background task is said
                 // again, with the time it has left. A question of this window's own turn stays on this computer.
                 wiqo_contract::frames::APPROVALS_OPEN => self.say_open_approvals().await,
+                wiqo_contract::frames::SESSIONS_OPEN => {
+                    let desktop = self.clone();
+                    tokio::spawn(async move { desktop.say_sessions().await });
+                }
+                wiqo_contract::frames::SESSION_WATCH => {
+                    if let Some(conversation) = value["conversationId"].as_str() {
+                        if value["on"] == false {
+                            self.chat.sessions.unwatch(conversation);
+                        } else if self.phone_sessions() {
+                            self.chat
+                                .sessions
+                                .watch(conversation, value["fresh"] == true);
+                        }
+                    }
+                }
                 wiqo_contract::frames::CANCEL_JOB => {
                     if let (Some(id), Some(terminal)) =
                         (value["jobId"].as_str(), self.runtime.engine.terminal())
@@ -1054,6 +1125,30 @@ impl Desktop {
                 _ => {}
             }
         }
+    }
+
+    /// The chats this computer's app lists, for the phone's Bilgisayarım: the same list the window shows, with what runs or waits here. Nothing when
+    /// the person turned phone access off.
+    async fn say_sessions(&self) {
+        let allowed = self.phone_sessions();
+        let listed = if allowed {
+            self.chat.conversations().await.ok()
+        } else {
+            None
+        };
+        let device = self.runtime.identity.device_id.to_ascii_lowercase();
+        let sessions = session_rows(
+            listed.as_ref().unwrap_or(&serde_json::Value::Null),
+            &device,
+            |id| self.chat.sessions.state_of(id),
+        );
+        self.runtime
+            .outbox
+            .deliver(&wiqo_core::relay::to_phone(
+                serde_json::json!({ "kind": wiqo_contract::frames::SESSIONS, "allowed": allowed, "sessions": sessions }),
+                None,
+            ))
+            .await;
     }
 
     /// Every question that still waits for a phone's yes, said again to the phones with the time it has left and without a push.
@@ -1104,7 +1199,7 @@ impl Desktop {
                         mission: None,
                         cards: serde_json::Value::Null,
                     },
-                    &self.approver(Some(request_id)),
+                    &self.approver(Some(request_id), &conversation_id),
                 )
                 .await;
             if let Err(error) = &outcome {
@@ -1174,6 +1269,18 @@ impl Desktop {
             return;
         };
         let outbox = self.runtime.outbox.clone();
+        // The same message handed over again (a phone that did not hear "aldım") is acknowledged and not run a second time.
+        let repeated = {
+            let mut taken = self.taken.lock().expect("taken lock");
+            let repeated = taken.iter().any(|id| id == &message.request_id);
+            if !repeated {
+                taken.push_back(message.request_id.clone());
+                if taken.len() > TAKEN_KEPT {
+                    taken.pop_front();
+                }
+            }
+            repeated
+        };
         let frame = |kind: &str, body: serde_json::Value| {
             let mut frame = serde_json::json!({ "kind": kind, "requestId": message.request_id });
             if let (Some(frame), Some(body)) = (frame.as_object_mut(), body.as_object()) {
@@ -1184,6 +1291,10 @@ impl Desktop {
         outbox
             .deliver(&frame(wiqo_contract::frames::ACK, serde_json::json!({})))
             .await;
+        if repeated {
+            tracing::info!("remote message {} already taken", message.request_id);
+            return;
+        }
         // The stream leaves in order through one queue: a busy socket slows the phone's copy, it never drops an event of it.
         let (forward, mut queue) = tokio::sync::mpsc::unbounded_channel::<serde_json::Value>();
         let request_id = message.request_id.clone();
@@ -1227,20 +1338,28 @@ impl Desktop {
                 message.question,
                 message.attachments,
                 &asker,
-                &self.approver(Some(message.request_id.clone())),
+                &self.approver(Some(message.request_id.clone()), &message.conversation),
             )
             .await;
-        if let (Err(_), chat::Asker::Phone { forward, .. }) = (&outcome, &asker) {
-            forward(
-                serde_json::json!({ "type": "error", "message": "Masaüstü görevi tamamlanamadı." }),
-            );
+        let failed = outcome.as_ref().err().map(|error| {
+            tracing::warn!("remote message {} ended with: {error}", message.request_id);
+            // A busy chat is said as it is; anything else stays general (no paths or internals on the wire).
+            let said = error.to_string();
+            if said.starts_with("Bu sohbette bir iş sürüyor") {
+                said
+            } else {
+                "Masaüstü görevi tamamlanamadı.".to_string()
+            }
+        });
+        if let (Some(said), chat::Asker::Phone { forward, .. }) = (&failed, &asker) {
+            forward(serde_json::json!({ "type": "error", "message": said }));
         }
         drop(asker);
         let _ = drain.await;
         outbox
             .deliver(&frame(
                 wiqo_contract::frames::TURN_END,
-                serde_json::json!({ "error": outcome.is_err().then_some("Masaüstü görevi tamamlanamadı.") }),
+                serde_json::json!({ "error": failed }),
             ))
             .await;
     }
@@ -1474,6 +1593,27 @@ impl Desktop {
         self.runtime.engine.settings().snapshot().model_sharing
     }
 
+    /// Whether paired phones may list this computer's chats and read along with them.
+    pub fn phone_sessions(&self) -> bool {
+        self.runtime
+            .engine
+            .settings()
+            .snapshot()
+            .phone_sessions
+            .unwrap_or(true)
+    }
+
+    pub fn set_phone_sessions(&self, on: bool) -> Result<bool> {
+        self.runtime
+            .engine
+            .settings()
+            .update(|data| data.phone_sessions = Some(on))?;
+        if !on {
+            self.chat.sessions.forget_watchers();
+        }
+        Ok(on)
+    }
+
     /// Set in Settings; the next run of the desktop's agent uses it without asking.
     pub fn set_model_sharing(&self, on: bool) -> Result<bool> {
         self.runtime
@@ -1589,6 +1729,17 @@ impl Desktop {
         detail: &str,
         request_id: Option<&str>,
     ) -> chat::Decision {
+        self.ask_in(kind, detail, request_id, None).await
+    }
+
+    /// `conversation`: the chat the step belongs to, so a phone that has it open sees the question and can answer it, whoever started the turn.
+    async fn ask_in(
+        &self,
+        kind: &str,
+        detail: &str,
+        request_id: Option<&str>,
+        conversation: Option<&str>,
+    ) -> chat::Decision {
         let batched = matches!(kind, "moveFile" | "copyFile" | "writeFile");
         if batched {
             let mut allowed = self.shared.allowed_kinds.lock().expect("allowed lock");
@@ -1624,6 +1775,17 @@ impl Desktop {
             detail: detail.to_string(),
             seconds,
         });
+        if let Some(conversation) = conversation {
+            let mut event = serde_json::json!({ "type": "approval" });
+            if let (Some(event), Some(card)) = (
+                event.as_object_mut(),
+                approval_request(&question, seconds, false)["frame"].as_object(),
+            ) {
+                event.extend(card.clone());
+                event.insert("type".into(), "approval".into());
+            }
+            self.chat.sessions.asked(&id, conversation, event);
+        }
         if let Some(request) = request_id {
             self.runtime
                 .outbox
@@ -1662,6 +1824,7 @@ impl Desktop {
             .shared
             .events
             .send(Event::ApprovalClosed { id: id.clone() });
+        self.chat.sessions.answered(&id, allowed);
         if let Some(request_id) = request_id {
             self.runtime
                 .outbox
@@ -1882,6 +2045,19 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_phone_gets_this_computers_chats_with_the_busy_ones_first() {
+        let listed = serde_json::json!({ "conversations": [
+            { "id": "a", "title": "Eski" }, { "id": "agent-dm-4", "title": "Ajan" },
+            { "id": "pc-other-00000000-0000-4000-8000-000000000001", "title": "Başka PC" },
+            { "id": "pc-me-00000000-0000-4000-8000-000000000002", "title": "Bu PC" },
+        ] });
+        let rows = super::session_rows(&listed, "me", |id| (id.starts_with("pc-me"), false));
+        let ids: Vec<&str> = rows.iter().filter_map(|row| row["id"].as_str()).collect();
+        assert_eq!(ids, ["pc-me-00000000-0000-4000-8000-000000000002", "a"]);
+        assert_eq!(rows[0]["running"], true);
+    }
+
     use super::*;
 
     #[test]

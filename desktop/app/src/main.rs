@@ -799,6 +799,16 @@ fn set_model_sharing(app: State<'_, App>, on: bool) -> Reply<bool> {
 }
 
 #[tauri::command]
+fn phone_sessions(app: State<'_, App>) -> bool {
+    app.desktop.phone_sessions()
+}
+
+#[tauri::command]
+fn set_phone_sessions(app: State<'_, App>, on: bool) -> Reply<bool> {
+    app.desktop.set_phone_sessions(on).map_err(text)
+}
+
+#[tauri::command]
 fn set_screen_memory(app: State<'_, App>, on: bool) -> Reply<serde_json::Value> {
     app.desktop.set_screen_memory(on).map_err(text)
 }
@@ -1322,6 +1332,8 @@ fn main() {
             set_full_access,
             model_sharing,
             set_model_sharing,
+            phone_sessions,
+            set_phone_sessions,
             screen_memory_action,
             start_pairing,
             cancel_pairing,

@@ -298,6 +298,9 @@ pub struct SettingsData {
     /// changed in Settings. A failed command's error is sent either way, without its successful output.
     #[serde(default)]
     pub model_sharing: Option<bool>,
+    /// Whether paired phones may list this computer's chats and read along with them ("Telefondan oturumlara erişim"). On until turned off here.
+    #[serde(default)]
+    pub phone_sessions: Option<bool>,
 }
 
 pub struct Settings {

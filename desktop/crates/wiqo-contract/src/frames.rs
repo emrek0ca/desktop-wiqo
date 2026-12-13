@@ -13,6 +13,9 @@ pub const CANCEL_TURN: &str = "cancelTurn";
 pub const APPROVALS_OPEN: &str = "approvalsOpen";
 /// The live remote screen: join the session the phone opened on the server, and stream the screen to it (wiqo-agent remote_screen).
 pub const REMOTE_SCREEN: &str = "remoteScreen";
+/// The phone's list of this computer's chats, and reading along with the one it has open.
+pub const SESSIONS_OPEN: &str = "sessionsOpen";
+pub const SESSION_WATCH: &str = "sessionWatch";
 
 /// Frames to the phone (`kind`).
 pub const ACK: &str = "ack";
@@ -22,6 +25,9 @@ pub const APPROVAL_REQUEST: &str = "approvalRequest";
 pub const APPROVAL_RESOLVED: &str = "approvalResolved";
 pub const COMMAND_RESULT: &str = "commandResult";
 pub const JOB_FINISHED: &str = "jobFinished";
+pub const SESSIONS: &str = "sessions";
+pub const SESSION_STATE: &str = "sessionState";
+pub const SESSION_EVENT: &str = "sessionEvent";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,6 +109,8 @@ mod tests {
             CANCEL_TURN,
             APPROVALS_OPEN,
             REMOTE_SCREEN,
+            SESSIONS_OPEN,
+            SESSION_WATCH,
         ];
         let mut to_phone = vec![
             ACK,
@@ -112,6 +120,9 @@ mod tests {
             APPROVAL_RESOLVED,
             COMMAND_RESULT,
             JOB_FINISHED,
+            SESSIONS,
+            SESSION_STATE,
+            SESSION_EVENT,
         ];
         to_desktop.sort();
         to_phone.sort();
