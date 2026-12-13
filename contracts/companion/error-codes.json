@@ -122,9 +122,9 @@
       "recovery": "stop"
     },
     "AUTOMATION_PERMISSION_REQUIRED": {
-      "blocked": true,
+      "blocked": false,
       "effect": "none",
-      "recovery": "stop"
+      "recovery": "alternative"
     },
     "BACKEND_AUTH_REQUIRED": {
       "blocked": true,
