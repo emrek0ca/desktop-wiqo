@@ -2683,16 +2683,15 @@ impl Chat {
         pending.finish = Some(AgentRunFinishRequest {
             run_id: run_id.clone(),
             reply: reply.chars().take(19_000).collect(),
-            sent: Some(
-                std::mem::take(&mut work.sent)
+            // The server takes twelve with an answer: a run that sent more keeps the newest.
+            sent: Some({
+                let mut files = std::mem::take(&mut work.sent);
+                files.drain(..files.len().saturating_sub(12));
+                files
                     .into_iter()
                     .filter_map(|value| serde_json::from_value(value).ok())
-                    // The server takes twelve with an answer: a run that sent more keeps the newest.
-                    .rev()
-                    .take(12)
-                    .rev()
-                    .collect(),
-            ),
+                    .collect()
+            }),
             outcome: Some(outcome.clone()),
         });
         let stored = write_json(&finish_path, &pending).is_ok();
