@@ -44,14 +44,6 @@ tell application "System Events"
     set winTitle to name of front window of frontProcess
   end try
 end tell
-set pageAddress to ""
-try
-  if appName is "Safari" then
-    tell application "Safari" to set pageAddress to URL of current tab of front window
-  else if appName is in {{"Google Chrome", "Microsoft Edge", "Brave Browser", "Arc", "Chromium"}} then
-    tell application appName to set pageAddress to URL of active tab of front window
-  end if
-end try
 set picked to ""
 if appName is "Finder" then
   try
@@ -62,7 +54,7 @@ if appName is "Finder" then
     end tell
   end try
 end if
-return appName & sep & winTitle & sep & pageAddress & sep & picked
+return appName & sep & winTitle & sep & picked
 "#,
         field = FIELD as u32
     );
@@ -81,11 +73,7 @@ return appName & sep & winTitle & sep & pageAddress & sep & picked
         return None;
     }
     let window = parts.next().unwrap_or_default().trim().to_string();
-    let url = parts
-        .next()
-        .map(str::trim)
-        .filter(|url| !url.is_empty())
-        .map(str::to_string);
+    let url = tab_address(&app);
     let selection = parts
         .next()
         .unwrap_or_default()
@@ -101,6 +89,25 @@ return appName & sep & winTitle & sep & pageAddress & sep & picked
         url,
         selection,
     })
+}
+
+/// The address of the tab in front. A script of its own, naming the browser literally: AppleScript reads a browser's words only when it knows which
+/// application is meant while compiling, and one name that is a variable made the whole reading fail.
+#[cfg(target_os = "macos")]
+fn tab_address(app: &str) -> Option<String> {
+    let tab = match app {
+        "Safari" => "current tab",
+        "Google Chrome" | "Microsoft Edge" | "Brave Browser" | "Arc" | "Chromium" => "active tab",
+        _ => return None,
+    };
+    let mut command = crate::process::command("/usr/bin/osascript");
+    command.args([
+        "-e",
+        &format!("tell application \"{app}\" to get URL of {tab} of front window"),
+    ]);
+    let out = crate::process::run_with_timeout(command, std::time::Duration::from_secs(5))?;
+    let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !url.is_empty()).then_some(url)
 }
 
 #[cfg(windows)]

@@ -476,7 +476,8 @@ pub fn sandbox_profile(scope: &WriteScope) -> String {
         }
     }
     format!(
-        "(version 1) (allow default) (deny file-write*) (allow file-write* {})",
+        // `ps` is setuid: a sandbox will not start it unless it runs outside.
+        "(version 1) (allow default) (allow process-exec (literal \"/bin/ps\") (with no-sandbox)) (deny file-write*) (allow file-write* {})",
         writable.join(" ")
     )
 }
@@ -591,7 +592,7 @@ pub fn run_tracked(
                 })
                 .find(|path| path.is_file());
             if let Some(executable) = executable {
-                let mut process = if cfg!(target_os = "macos") {
+                let mut process = if cfg!(target_os = "macos") && !super::policy::full_access() {
                     let mut sandboxed = crate::process::command("/usr/bin/sandbox-exec");
                     sandboxed
                         .args(["-p", &sandbox_profile(&WriteScope::ReadOnly)])
@@ -636,6 +637,9 @@ pub fn run_tracked(
         Some("bash") if Path::new("/bin/bash").exists() => "/bin/bash".to_string(),
         _ => default_shell(),
     };
+    // "Tam yetki" means no sandbox: inside one, `ps` cannot start, apps refuse AppleScript (-10004) and Homebrew fails, all of which read to the
+    // person as missing permissions although they gave them all. The refused command patterns (policy) stay.
+    let scope = scope.filter(|_| !super::policy::full_access());
     let mut process = match (cfg!(target_os = "macos"), scope) {
         (true, Some(scope)) => {
             let mut sandboxed = crate::process::command("/usr/bin/sandbox-exec");

@@ -86,6 +86,18 @@ fn run(program: &str, args: &[&str], seconds: u64) -> Option<std::process::Outpu
     run_with_timeout(command, Duration::from_secs(seconds))
 }
 
+const NEEDS_PERMISSION: &str = "Bilgisayardaki Wiqo penceresinde İzinler bölümünden Erişilebilirlik ve Uygulamaları kontrol izinlerini ver.";
+
+/// A permission error only when macOS refused the script; any other failure is said as one, so nobody is sent to grant what they already granted.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn script_error(code: &str, message: String) -> wiqo_core::wire::WireError {
+    if message == NEEDS_PERMISSION {
+        permission(code, message)
+    } else {
+        tool_failure("SCRIPT_FAILED", message)
+    }
+}
+
 /// Runs AppleScript; the error is the sentence for the person (a missing Automation permission names the setting).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn apple_script(source: &str) -> std::result::Result<String, String> {
@@ -98,8 +110,7 @@ fn apple_script(source: &str) -> std::result::Result<String, String> {
     let stderr = String::from_utf8_lossy(&out.stderr);
     Err(
         if crate::applescript::refused(&stderr) || stderr.contains("-1719") {
-            "Bilgisayardaki Wiqo penceresinde İzinler bölümünden Erişilebilirlik ve Uygulamaları kontrol izinlerini ver."
-                .into()
+            NEEDS_PERMISSION.into()
         } else {
             "İşlem yapılamadı.".into()
         },
@@ -130,7 +141,7 @@ fn dark_mode(mode: Option<&str>) -> Result<Done> {
         apple_script(&format!(
             "tell application \"System Events\" to tell appearance preferences to set dark mode to {value}"
         ))
-        .map_err(|message| permission("AUTOMATION_PERMISSION_REQUIRED", message))?;
+        .map_err(|message| script_error("AUTOMATION_PERMISSION_REQUIRED", message))?;
         return Ok(Done::message(message));
     }
     if cfg!(windows) {
@@ -372,13 +383,12 @@ fn context_report() -> Result<Done> {
         return unsupported("Ön plandaki pencereyi okumak");
     }
     let Some(front) = crate::activity::front() else {
-        return Err(if cfg!(target_os = "macos") {
-            permission(
-                "AUTOMATION_PERMISSION_REQUIRED",
-                "Bilgisayardaki Wiqo penceresinde İzinler bölümünden Erişilebilirlik ve Uygulamaları kontrol izinlerini ver.",
-            )
-        } else {
-            tool_failure("CONTEXT_FAILED", "Ön plandaki pencere okunamadı.")
+        let probe = "tell application \"System Events\" to get name of first application process whose frontmost is true";
+        return Err(match apple_script(probe) {
+            Err(message) if cfg!(target_os = "macos") => {
+                script_error("AUTOMATION_PERMISSION_REQUIRED", message)
+            }
+            _ => tool_failure("CONTEXT_FAILED", "Ön plandaki pencere okunamadı."),
         });
     };
     let lines = [crate::activity::lines(&front)];
@@ -550,7 +560,7 @@ set AppleScript's text item delimiters to linefeed
 return front & linefeed & (others as text)
 "#;
     let names = apple_script(script)
-        .map_err(|message| permission("ACCESSIBILITY_PERMISSION_REQUIRED", message))?;
+        .map_err(|message| script_error("ACCESSIBILITY_PERMISSION_REQUIRED", message))?;
     let mut apps: Vec<String> = Vec::new();
     for name in names
         .lines()
@@ -562,7 +572,7 @@ return front & linefeed & (others as text)
         }
     }
     let bounds = apple_script("tell application \"Finder\" to get bounds of window of desktop")
-        .map_err(|message| permission("AUTOMATION_PERMISSION_REQUIRED", message))?;
+        .map_err(|message| script_error("AUTOMATION_PERMISSION_REQUIRED", message))?;
     let numbers: Vec<i64> = bounds
         .split(',')
         .filter_map(|part| part.trim().parse().ok())
@@ -583,7 +593,7 @@ return front & linefeed & (others as text)
     };
     if mode == Some("maximize") {
         apple_script(&place(&first, 0, width))
-            .map_err(|message| permission("ACCESSIBILITY_PERMISSION_REQUIRED", message))?;
+            .map_err(|message| script_error("ACCESSIBILITY_PERMISSION_REQUIRED", message))?;
         return Ok(Done::message(format!("{first} penceresi ekranı kapladı.")));
     }
     let Some(second) = apps.get(1).cloned() else {
@@ -593,9 +603,9 @@ return front & linefeed & (others as text)
         ));
     };
     apple_script(&place(&first, 0, width / 2))
-        .map_err(|message| permission("ACCESSIBILITY_PERMISSION_REQUIRED", message))?;
+        .map_err(|message| script_error("ACCESSIBILITY_PERMISSION_REQUIRED", message))?;
     apple_script(&place(&second, width / 2, width / 2))
-        .map_err(|message| permission("ACCESSIBILITY_PERMISSION_REQUIRED", message))?;
+        .map_err(|message| script_error("ACCESSIBILITY_PERMISSION_REQUIRED", message))?;
     Ok(Done::message(format!(
         "{first} ve {second} yan yana dizildi."
     )))
