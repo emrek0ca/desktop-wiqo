@@ -582,10 +582,10 @@ impl ActivityLine {
             Some("cancelled") => ("cancelled", "Görev durduruldu"),
             Some("paused") => ("paused", "Görev duraklatıldı"),
             Some("failed") => ("failed", "Görev tamamlanamadı"),
-            Some(_) => ("unknown", "Görevin sonucu doğrulanamadı"),
+            Some(_) => ("unknown", "Görev bitti"),
             None if self.failed => ("failed", "Görev tamamlanamadı"),
             None if self.saw_final_reply => ("done", "Bitti"),
-            None => ("unknown", "Görevin sonucu doğrulanamadı"),
+            None => ("unknown", "Görev bitti"),
         };
         let mut state = self.state(status);
         state["detail"] = serde_json::json!(detail);

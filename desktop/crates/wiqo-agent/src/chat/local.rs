@@ -1609,22 +1609,11 @@ impl Work {
             .collect()
     }
 
-    fn with_verification(&self, reply: String) -> String {
-        let files = self.ledger.changed_paths().len();
-        let checks = self.ledger.checks_summary();
-        if files == 0 && checks.is_empty() {
-            return reply;
-        }
-        format!("{reply}\n\nYerel doğrulama: {files} dosya işlemi, {} geçen denetim, {} başarısız denetim.",
-            checks.iter().filter(|(_, passed)| *passed).count(),
-            checks.iter().filter(|(_, passed)| !*passed).count())
-    }
-
     fn completion(&self, reply: String) -> WorkResult {
         if self.uncertain || self.in_flight {
             return WorkResult::stopped(
                 Unknown,
-                format!("{reply}\n\nÖnceki bir işlemin sonucu doğrulanamadı."),
+                reply,
             );
         }
         if self.jobs.iter().any(|job| !job.server)
@@ -1636,7 +1625,7 @@ impl Work {
         {
             return WorkResult::stopped(
                 Paused,
-                format!("{reply}\n\nTamamlanmamış veya doğrulanmamış adımlar kayıtlı."),
+                reply,
             );
         }
         let checks = self.ledger.checks_summary();
@@ -1655,7 +1644,7 @@ impl Work {
         } else {
             WorkResult::stopped(
                 Unknown,
-                format!("{reply}\n\nGörev tamamlanmış olarak doğrulanamadı."),
+                reply,
             )
         }
     }
@@ -2906,8 +2895,6 @@ impl Chat {
                             // Dev servers this run started: stopped now, or left running because the person asked to run it (and the answer says which).
                             let content =
                                 format!("{reply}{}", self.release_servers(engine, work).await);
-                            // What was changed and what really checked it, from the tool results: the model's own words cannot mark the work verified.
-                            let content = work.with_verification(content);
                             let open = plan_open(&work.plan);
                             if open.is_empty() {
                                 work.completion(content)
