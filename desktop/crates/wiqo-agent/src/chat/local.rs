@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use sha2::{Digest, Sha256};
 use wiqo_contract::schema_generated::{
     AgentRunFinishRequest, AgentRunOutcome, AgentRunOutcomeState, AgentRunProgressEvent,
@@ -30,13 +31,22 @@ const JOB_WAIT_ROUND: u64 = 45;
 /// The most characters the fixed part of a call's prompt (tools + notes, not the server's instructions or the conversation) may take; see the test of the same name.
 #[cfg(test)]
 const PROMPT_BUDGET_CHARS: usize = 100_000;
-/// The side worker's (delegate) tools: reading and research only. Pi runs its short loop; the calls come back here.
-const HELPER_TOOLS: [&str; 3] = ["web", "repo_find", "repo_map"];
+/// The side workers' (delegate) tools. Pi runs their short loops, several at once; the calls come back here. They write only the files the lead
+/// named for them (checked in pi-agent/main.ts), and every write goes the same way as the lead's: approvals, the ledger, the syntax check.
+const HELPER_TOOLS: [&str; 7] = [
+    "web",
+    "repo_find",
+    "repo_map",
+    "read_file",
+    "search",
+    "write_file",
+    "edit_file",
+];
 /// A session of a conversation is picked up again within this many days.
 const SESSION_DAYS: i64 = 7;
 
 /// How the loop itself works, said to the model once: what it can rely on and what is expected at the end.
-const NOTES: &str = "UZUN İŞ\n- Üç adımdan uzun işte önce plan aracıyla adımları yaz, ilerledikçe güncelle; \"bitti\" demeden her adım done ya da dropped olsun.\n- Uzun çalışmada eski sonuçlar kısaltılır: önemli bulduğunu (yol, sürüm, karar) plana ya da yanıtına yaz; lazım olanı dosyadan yeniden oku.\n- Aynı çağrı iki kez aynı hatayı verdiyse üçüncü kez deneme; hatanın nedenini araştır.\n- Var olanı yeni yapılmış gibi anlatma: klasör ya da dosya oluşturmadan önce var mı bak (mkdir -p zaten varsa sessizce geçer). write_file sonucu created ya da updated der. Yanıtta önceden olanı \"zaten vardı/güncellendi\", yeni olanı \"oluşturuldu\" diye ayır.\n- Kullanıcı işi izliyor: ilk araç çağrınla birlikte ne yaptığını tek kısa, doğal cümleyle yaz (selam ve soru cevabında gerekmez). Uzun işte yön değişince yine tek cümleyle haber ver.\n- Basit işte fazladan bakma ve doğrulama adımı ekleme: araç başarılı döndüyse yanıtla.\n- Uzun süren komutu (derleme, kurulum, indirme, test paketi) background ile başlat, sonra tek bir job wait ile bekle: wait_seconds 300-600, hazır olduğunu gösteren bir satır varsa until. Arada status ile yoklama yapma; her yoklama bir model turu harcar, wait ise iş bitince kendiliğinden döner.\n- Bu sohbette önceki işin (dosyalar, komutlar) yukarıdaki kayıtta durur; \"devam et\" denirse oradan sürdür.\n\nYAZILIM İŞİ\n- Projede her komutta workdir olarak proje klasörünü ver. İlk dokunuşta PROJE özeti gelir (dosyalar, betikler, git durumu, kurallar, notlar); kurallarına uy.\n- Bir dosyayı değiştirmeden önce oku; FILE_CHANGED dönerse kullanıcı dosyayı sen okuduktan sonra değiştirmiştir: yeniden oku ve onun haline göre düzenle, üzerine yazma.\n- Değiştirdiğin dosyaya bağlı olanları (repo_map file) düşün; testi/derlemeyi onları da kapsayacak şekilde çalıştır.\n- Bir değişikliği geri almak gerekirse undo aracını, yazma sonucunda dönen undo_id ile kullan.\n- Telefondan gelen değişiklikler GitHub'da wiqo/ dalındadır (PROJE özetinde görünür). İstenirse git fetch ile al, önce git diff göster; birleştirmede çakışma çıkarsa kendin seçme, sor.\n- Git: kullanıcı istemedikçe commit, push, reset, dal silme yapma. Commit istenirse önce git status/diff ile neyi kaydettiğini gör.\n- Hata mesajı, paket belgesi, sürüm gibi bilmediğin şeyi web aracıyla ara ya da sayfayı oku; tahmin etme.\n\nGERÇEK UYGULAMA\n- Kapsamlı bir yazılım isteğinde (backend, veritabanı, giriş, dış API) koda başlamadan: bilmediğin ya da sürümü önemli olan her şeyi (kütüphane, API, kurulum) web ile resmî belgesinden doğrula, sonra plan aracıyla adımları ve her adımın nasıl doğrulanacağını (hangi test/komut/istek) yaz. Basit işte araştırma ve uzun plan yapma.\n- Kullanıcının açıkça yazdığı kısıt her zaman kazanır (\"değer tarayıcıda kalıcı olsun\" = localStorage, \"tek dosya\", \"backend yok\"): onu değiştirme, istenmeyen altyapı ya da özellik önerme. Sahte buton ya da koda gömülü sahte veri teslim etme. Backend ve veritabanı yalnız istek paylaşılan/sunucu verisi, hesap, birden çok kullanıcı ya da bir API gerektiriyorsa kurulur; ön yüz/statik uygulamada (sayaç, oyun, hesap makinesi, tanıtım sitesi) backend ekleme.\n- Bu bilgisayarda olanı kullan (shell ile which/psql --version/docker --version bak); PostgreSQL yoksa kullanıcıya sor ya da projeye uygun yerel bir seçenek öner, kurulmuş gibi davranma.\n- Gizli değerleri (API anahtarı, veritabanı şifresi) koda yazma: .env dosyası (gitignore'da) ve .env.example kullan. Kullanıcının eklediği API'ler için api aracını kullan; anahtarı sohbette isteme.\n- API/backend yazdıysan başlat (arka plan işi), uç noktalarını curl ile gerçekten çağır: başarılı isteklerin yanında bozuk JSON, eksik/boş alan ve olmayan id de dene, 4xx dönmeli, sunucu çökmemeli. Ön yüz/statik uygulamada bitti ölçütü: derleme geçer, geliştirme sunucusu istenen adreste 200 döner, sayfa içeriği doğru (curl ile gövdeyi gör); 4xx denemesi gerekmez. Betik yazdıysan örnek girdiyle çalıştır ve çıktıya bak. \"Ran 0 tests\" doğrulama değildir. Testleri çalıştır. Yanıtında ne yapıldı, ne doğrulandı, ne doğrulanamadı ayrı ayrı yazılır; doğrulanmamış şeye çalışıyor deme.\n- Geliştirme sunucusu: başlatmadan önce bu çalışmada açtığın var mı bak (job status); varsa onu kullan, port meşgulse eskisini job cancel ile kapat; her başlatışta yeni port açma (aynı klasörde ikinci başlatma reddedilir). İş bitince başlattığın sunucu kapatılır; kullanıcı \"çalıştır/adresini söyle\" dediyse açık kalır ve yanıtın sonunda bunu söylenir.\n- Arayüz ya da sayfa yaptıysan browser_check ile aç ve kullan (ekran araçlarıyla görsel doğrulama yalnız bununla yetmediğinde).\n- Projede sonradan işe yarayacak şeyi (çalıştırma/test komutu, önemli yol, karar) project_notes ile projenin notuna yaz; bir sonraki işte PROJE özetinde gelir.\n- sudo yönetici şifresi ister ve Wiqo şifre giremez; sudo'suz yol seç (brew, kullanıcı klasörüne kurulum) ya da komutu kullanıcıya ver.";
+const NOTES: &str = "UZUN İŞ\n- Üç adımdan uzun işte önce plan aracıyla adımları yaz, ilerledikçe güncelle; \"bitti\" demeden her adım done ya da dropped olsun.\n- Uzun çalışmada eski sonuçlar kısaltılır: önemli bulduğunu (yol, sürüm, karar) plana ya da yanıtına yaz; lazım olanı dosyadan yeniden oku.\n- Aynı çağrı iki kez aynı hatayı verdiyse üçüncü kez deneme; hatanın nedenini araştır.\n- Var olanı yeni yapılmış gibi anlatma: klasör ya da dosya oluşturmadan önce var mı bak (mkdir -p zaten varsa sessizce geçer). write_file sonucu created ya da updated der. Yanıtta önceden olanı \"zaten vardı/güncellendi\", yeni olanı \"oluşturuldu\" diye ayır.\n- Kullanıcı işi izliyor: ilk araç çağrınla birlikte ne yaptığını tek kısa, doğal cümleyle yaz (selam ve soru cevabında gerekmez). Uzun işte yön değişince yine tek cümleyle haber ver.\n- Basit işte fazladan bakma ve doğrulama adımı ekleme: araç başarılı döndüyse yanıtla.\n- HIZ: birbirine bağlı olmayan çağrıları tek yanıtta birlikte yap (birkaç dosyayı okumak, birkaç dosyayı yazmak, birkaç arama). Her ayrı yanıt saniyeler harcar.\n- Büyük işte bağımsız parçaları delegate ile aynı anda yaptır; ortak kararları (klasör, renkler, sınıf adları, arayüzler) önce sen ver ve görevlere yaz. Sen beklemeden sürdürebiliyorsan background kullan. Küçük işi devretme, kendin yap.\n- İşletme/tanıtım/açılış sitesi make_site ile kurulur.\n- Uzun süren komutu (derleme, kurulum, indirme, test paketi) background ile başlat, sonra tek bir job wait ile bekle: wait_seconds 300-600, hazır olduğunu gösteren bir satır varsa until. Arada status ile yoklama yapma; her yoklama bir model turu harcar, wait ise iş bitince kendiliğinden döner.\n- Bu sohbette önceki işin (dosyalar, komutlar) yukarıdaki kayıtta durur; \"devam et\" denirse oradan sürdür.\n\nYAZILIM İŞİ\n- Projede her komutta workdir olarak proje klasörünü ver. İlk dokunuşta PROJE özeti gelir (dosyalar, betikler, git durumu, kurallar, notlar); kurallarına uy.\n- Bir dosyayı değiştirmeden önce oku; FILE_CHANGED dönerse kullanıcı dosyayı sen okuduktan sonra değiştirmiştir: yeniden oku ve onun haline göre düzenle, üzerine yazma.\n- Değiştirdiğin dosyaya bağlı olanları (repo_map file) düşün; testi/derlemeyi onları da kapsayacak şekilde çalıştır.\n- Bir değişikliği geri almak gerekirse undo aracını, yazma sonucunda dönen undo_id ile kullan.\n- Telefondan gelen değişiklikler GitHub'da wiqo/ dalındadır (PROJE özetinde görünür). İstenirse git fetch ile al, önce git diff göster; birleştirmede çakışma çıkarsa kendin seçme, sor.\n- Git: kullanıcı istemedikçe commit, push, reset, dal silme yapma. Commit istenirse önce git status/diff ile neyi kaydettiğini gör.\n- Hata mesajı, paket belgesi, sürüm gibi bilmediğin şeyi web aracıyla ara ya da sayfayı oku; tahmin etme.\n\nGERÇEK UYGULAMA\n- Kapsamlı bir yazılım isteğinde (backend, veritabanı, giriş, dış API) koda başlamadan: bilmediğin ya da sürümü önemli olan her şeyi (kütüphane, API, kurulum) web ile resmî belgesinden doğrula, sonra plan aracıyla adımları ve her adımın nasıl doğrulanacağını (hangi test/komut/istek) yaz. Basit işte araştırma ve uzun plan yapma.\n- Kullanıcının açıkça yazdığı kısıt her zaman kazanır (\"değer tarayıcıda kalıcı olsun\" = localStorage, \"tek dosya\", \"backend yok\"): onu değiştirme, istenmeyen altyapı ya da özellik önerme. Sahte buton ya da koda gömülü sahte veri teslim etme. Backend ve veritabanı yalnız istek paylaşılan/sunucu verisi, hesap, birden çok kullanıcı ya da bir API gerektiriyorsa kurulur; ön yüz/statik uygulamada (sayaç, oyun, hesap makinesi, tanıtım sitesi) backend ekleme.\n- Bu bilgisayarda olanı kullan (shell ile which/psql --version/docker --version bak); PostgreSQL yoksa kullanıcıya sor ya da projeye uygun yerel bir seçenek öner, kurulmuş gibi davranma.\n- Gizli değerleri (API anahtarı, veritabanı şifresi) koda yazma: .env dosyası (gitignore'da) ve .env.example kullan. Kullanıcının eklediği API'ler için api aracını kullan; anahtarı sohbette isteme.\n- API/backend yazdıysan başlat (arka plan işi), uç noktalarını curl ile gerçekten çağır: başarılı isteklerin yanında bozuk JSON, eksik/boş alan ve olmayan id de dene, 4xx dönmeli, sunucu çökmemeli. Ön yüz/statik uygulamada bitti ölçütü: derleme geçer, geliştirme sunucusu istenen adreste 200 döner, sayfa içeriği doğru (curl ile gövdeyi gör); 4xx denemesi gerekmez. Betik yazdıysan örnek girdiyle çalıştır ve çıktıya bak. \"Ran 0 tests\" doğrulama değildir. Testleri çalıştır. Yanıtında ne yapıldı, ne doğrulandı, ne doğrulanamadı ayrı ayrı yazılır; doğrulanmamış şeye çalışıyor deme.\n- Geliştirme sunucusu: başlatmadan önce bu çalışmada açtığın var mı bak (job status); varsa onu kullan, port meşgulse eskisini job cancel ile kapat; her başlatışta yeni port açma (aynı klasörde ikinci başlatma reddedilir). İş bitince başlattığın sunucu kapatılır; kullanıcı \"çalıştır/adresini söyle\" dediyse açık kalır ve yanıtın sonunda bunu söylenir.\n- Arayüz ya da sayfa yaptıysan browser_check ile aç ve kullan (ekran araçlarıyla görsel doğrulama yalnız bununla yetmediğinde).\n- Projede sonradan işe yarayacak şeyi (çalıştırma/test komutu, önemli yol, karar) project_notes ile projenin notuna yaz; bir sonraki işte PROJE özetinde gelir.\n- sudo yönetici şifresi ister ve Wiqo şifre giremez; sudo'suz yol seç (brew, kullanıcı klasörüne kurulum) ya da komutu kullanıcıya ver.";
 
 /// Said only when this computer's tools beyond the terminal are on offer.
 const PC_NOTES: &str = "EKRAN VE SİSTEM ARAÇLARI (dosya, komut, kurulum, kod, sistem durumu, çalışan uygulamalar, sekmeler terminalle; daha hızlı ve kesin)\n- computer_interface: yalnız ekranda görüp tıklamak/yazmak gereken işler; önce observe, sonra ref'lerle çalış.\n- computer_files: terminalin yapamadığı dosya işleri (send_to_phone, Word/Excel/PDF oku ve yaz, PDF'e çevir, çöpten geri al). Dosya bulmak, listelemek, taşımak, silmek için bu değil, shell.\n- computer_system: ses, parlaklık, medya, kilit/uyku, karanlık mod, pencere dizme, ekranda ne var (context), ekranı okumak için ekran görüntüsü (bu telefona gitmez).\n- send_to_phone: kullanıcıya bir şey göstermek ya da vermek için (ekran görüntüsü, dosya, klasör, resim, video, internetteki dosya, ürettiğin metin). \"ss at\", \"gönder\", \"at bana\" denince bunu çağır. Ekran görüntüsü istendiyse önce ekrana bakma (observe): doğrudan send_to_phone {screen:true}.\n- Biri reddederse nedenini oku; terminalle yapabiliyorsan öyle yap.";
@@ -150,14 +160,25 @@ fn listed_tools() -> Value {
             }, "required": ["operation"] } } },
         { "type": "function", "function": { "name": "repo_find", "description": "Bir konunun, davranışın ya da hata mesajının projede nerede olduğunu bulur; sembol adı gerekmez (\"kupon nerede düşülüyor\"). Dosyaları satır pencerelerine bölüp sözcüğe göre sıralar (yerel, modelsiz); `dosya:satır-aralığı` verir, sonra o aralığı oku.",
             "parameters": { "type": "object", "properties": { "path": { "type": "string", "description": "Proje klasörünün tam yolu" }, "query": { "type": "string", "description": "Aranan konu, sözcüklerle" } }, "required": ["path", "query"] } } },
-        { "type": "function", "function": { "name": "repo_map", "description": "Projeyi baştan okumadan tanır: dosya ağacı, diller, giriş noktaları. query ile sembol/dosya adına göre ilgili dosyaları, file ile bir dosyanın sembol ve importlarını, onu değiştirince etkilenenleri verir. Büyük projede ilk iş bu; sonra read_file ile yalnız gereken satırlar.",
+        { "type": "function", "function": { "name": "repo_map", "description": "Projeyi baştan okumadan tanır: dosya ağacı, diller, giriş noktaları. query ile sembol/dosya adına göre ilgili dosyaları (tam sembol adı verirsen onu kullanan satırları da), file ile bir dosyanın sembol ve importlarını, onu değiştirince etkilenenleri verir. Büyük projede ilk iş bu; sonra read_file ile yalnız gereken satırlar.",
             "parameters": { "type": "object", "properties": {
                 "path": { "type": "string", "description": "Proje klasörünün tam yolu" },
                 "query": { "type": "string", "description": "Sembol ya da dosya adı (ör. \"login\" ya da \"UserStore save\")" },
                 "file": { "type": "string", "description": "Proje köküne göre dosya yolu" }
             }, "required": ["path"] } } },
-        { "type": "function", "function": { "name": "delegate", "description": "Yan işçi: sana bağlamını dolduracak okuma ve araştırma işini ayrı bir bağlamda yapar ve yalnız sonucunu (en çok ~3000 karakter) döner. Web araştırması, dokümantasyon okuma, büyük projede bir konunun yerini ve nasıl çalıştığını bulma gibi işler için kullan; dosya yazamaz, komut çalıştıramaz. Görevi tek başına anlaşılır yaz (proje yolu, ne öğrenilecek, nasıl bir sonuç istediğin).",
-            "parameters": { "type": "object", "properties": { "task": { "type": "string", "description": "Yan işçinin yapacağı araştırma, kendi başına anlaşılır" } }, "required": ["task"] } } },
+        { "type": "function", "function": { "name": "delegate", "description": "Yan işçiler: işin bağımsız parçalarını ayrı bağlamlarda, aynı anda yaparlar (en çok 4'ü birlikte) ve yalnız sonuçlarını döner. Araştırma, belge okuma, büyük projede bir şeyin yerini bulma ve birbirinden bağımsız dosyaları (ayrı sayfalar, ayrı modüller, testler) yazdırmak için. writes verilen işçi yalnız o dosyaları yazabilir; komut çalıştıramaz. Her görevi tek başına anlaşılır yaz (proje yolu, ortak renk/sınıf/arayüz kararları, ne üretilecek). background: true ile beklemeden kendi işine devam edersin, sonuçlar bitince kendiliğinden gelir.",
+            "parameters": { "type": "object", "properties": {
+                "tasks": { "type": "array", "description": "En çok 8 bağımsız görev", "items": { "type": "object", "properties": {
+                    "task": { "type": "string", "description": "Görev, kendi başına anlaşılır" },
+                    "writes": { "type": "array", "items": { "type": "string" }, "description": "Yazabileceği dosyaların tam yolları; araştırma görevinde boş" }
+                }, "required": ["task"] } },
+                "background": { "type": "boolean", "description": "Beklemeden devam et" }
+            }, "required": ["tasks"] } } },
+        { "type": "function", "function": { "name": "make_site", "description": "İşletme, tanıtım ve açılış sayfası sitesini TEK adımda kurar: sen içeriği (tarif) yazarsın, Wiqo hazır ve test edilmiş bileşenlerle (menü, butonlar, kartlar, galeri, fiyat, SSS, form, animasyon, fotoğraflar, mobil uyum) index.html ve dosyalarını yazar. Böyle bir sitede HTML/CSS'i elle yazma, bunu kullan; sonra gerekiyorsa edit_file ile rötuş yap. Birden çok site istenirse aynı yanıtta birden çok make_site çağır. Uygulama, panel, oyun için değil.\nrecipe: {name, tagline, sector, city?, theme: warm|fresh|classic|bold|elegant|modern|natural|playful, accent?: \"#rrggbb\", contact: {phone?, whatsapp?, email?, address?, instagram?, hours?: [{days,time}]}, photos: [3-5 İngilizce fotoğraf araması], sections: [7-10 bölüm, hero ile başla, contact ile bitir]}. Bölümler: {type:hero,variant:full|split,eyebrow?,title,text} {type:features,title,items:[{title,text,icon?}]} {type:stats,items:[{value:sayı,suffix?,label}]} {type:gallery,title} {type:menu,title,groups:[{name,items:[{name,note?,price}]}]} {type:pricing,title,plans:[{name,price,period?,features:[],featured?}]} {type:steps,title,items:[{title,text}]} {type:testimonials,title,items:[{text,name,role?}]} {type:team,title,items:[{name,role,text?}]} {type:faq,title,items:[{q,a}]} {type:cta,title,text,button} {type:contact,title,form:iletisim|randevu|siparis,fields?:[{name,label,type,required?}]} {type:custom,title?,html,css?,js?}. İçerik işletmeye özgü ve gerçekçi olsun (lorem yok); verilmeyen telefon ve adresi uydurma.",
+            "parameters": { "type": "object", "properties": {
+                "folder": { "type": "string", "description": "Sitenin yazılacağı klasörün tam yolu, ör. ~/Desktop/kafe-sitesi" },
+                "recipe": { "type": "object" }
+            }, "required": ["folder", "recipe"] } } },
         { "type": "function", "function": { "name": "plan", "description": "Üç adımdan uzun işte yapılacaklar listesi: başta adımları yaz (her adıma, mümkünse, bittiğini gösteren bir check komutu ver), bir adım bitince ya da plan değişince listenin tamamını güncel durumlarıyla yeniden gönder. Kullanıcı görür; sen de kaldığın yeri buradan bulursun. Bir adım ancak check komutu geçince done olur.",
             "parameters": { "type": "object", "properties": {
                 "steps": { "type": "array", "description": "En çok 20 adım", "items": { "type": "object", "properties": {
@@ -375,6 +396,7 @@ fn label(name: &str, args: &Value) -> String {
         "write_file" => format!("Yazıyor: {}", one("path")),
         "edit_file" => format!("Düzenliyor: {}", one("path")),
         "search" => format!("Arıyor: {}", one("pattern")),
+        "make_site" => format!("Site kuruluyor: {}", one("folder")),
         "apply_patch" => format!("Yama: {}", one("workdir")),
         "undo" => "Geri alıyor".into(),
         "web" => format!(
@@ -637,9 +659,8 @@ fn effectful_tool(name: &str, args: &Value, pc_tools: &[String]) -> bool {
     match name {
         "shell" => !wiqo_ops::changes_nothing(args["command"].as_str().unwrap_or("")),
         "job" => matches!(args["action"].as_str(), Some("input" | "keys" | "cancel")),
-        "write_file" | "edit_file" | "apply_patch" | "undo" | "project_notes" | "browser_check" => {
-            true
-        }
+        "write_file" | "edit_file" | "apply_patch" | "undo" | "project_notes" | "browser_check"
+        | "make_site" => true,
         "api" => {
             args["operation"] == "call"
                 && !matches!(args["method"].as_str(), None | Some("GET" | "HEAD"))
@@ -1611,10 +1632,7 @@ impl Work {
 
     fn completion(&self, reply: String) -> WorkResult {
         if self.uncertain || self.in_flight {
-            return WorkResult::stopped(
-                Unknown,
-                reply,
-            );
+            return WorkResult::stopped(Unknown, reply);
         }
         if self.jobs.iter().any(|job| !job.server)
             || self
@@ -1623,10 +1641,7 @@ impl Work {
                 .any(|step| step["status"] != "done" || step["verified"] != true)
             || self.ledger.unchecked_changes()
         {
-            return WorkResult::stopped(
-                Paused,
-                reply,
-            );
+            return WorkResult::stopped(Paused, reply);
         }
         let checks = self.ledger.checks_summary();
         let verified = if checks.is_empty() {
@@ -1642,10 +1657,7 @@ impl Work {
                 verified,
             }
         } else {
-            WorkResult::stopped(
-                Unknown,
-                reply,
-            )
+            WorkResult::stopped(Unknown, reply)
         }
     }
 
@@ -2249,7 +2261,8 @@ impl Chat {
                 Decision::TimedOut => return refused("Onay zamanında gelmedi; çalıştırılmadı."),
             }
         }
-        let Some((mut result, mut data)) = run_stoppable(engine, &step, false, asked || own_phone, stop).await
+        let Some((mut result, mut data)) =
+            run_stoppable(engine, &step, false, asked || own_phone, stop).await
         else {
             return ToolOutcome {
                 ok: false,
@@ -2370,7 +2383,8 @@ impl Chat {
         }
         let ok = !arrived.is_empty() && problems.is_empty();
         if arrived.is_empty() && problems.is_empty() {
-            problems.push("Gönderilecek bir şey verilmedi (screen, paths, urls ya da text).".into());
+            problems
+                .push("Gönderilecek bir şey verilmedi (screen, paths, urls ya da text).".into());
         }
         let brief = if ok {
             format!("Telefona gönderildi: {}", arrived.join(", "))
@@ -2757,6 +2771,8 @@ impl Chat {
         // How long each model call and each tool took, in this computer's log only (no content): where a slow run waits.
         let began = Instant::now();
         let mut asked_at = Instant::now();
+        // Web and project lookups of side workers run here while the others' calls are served: they wait on the network or the disk, not on the run.
+        let mut side = FuturesUnordered::new();
         let think = |id: usize, label: &str, state: &str| {
             say(
                 json!({ "type": "activity", "activity": { "id": format!("local-think-{id}"), "phase": "plan", "label": label, "state": state } }),
@@ -2765,6 +2781,11 @@ impl Chat {
         loop {
             let event = tokio::select! {
                 event = pi.next() => event,
+                Some(done) = side.next(), if !side.is_empty() => {
+                    let (id, content, ok): (Value, String, bool) = done;
+                    let _ = pi.send(&json!({ "type": "answer", "id": id, "content": content, "isError": !ok })).await;
+                    continue;
+                }
                 _ = stop.asked() => {
                     pi.kill().await;
                     self.cancel_jobs(engine, &work.pending_jobs()).await;
@@ -2782,6 +2803,13 @@ impl Chat {
             };
             match event["type"].as_str().unwrap_or("") {
                 // Asked right before each model call: the newest session (a run of hours can outlive the one it started with), and the person sees it think.
+                // A side worker's model call needs the session too, but it is not the lead thinking.
+                "token" if event["helper"] == true => {
+                    let bearer = self.token().unwrap_or_else(|_| token.to_string());
+                    let _ = pi
+                        .send(&json!({ "type": "token", "id": event["id"], "token": bearer }))
+                        .await;
+                }
                 "token" => {
                     if thinking > 0 {
                         think(thinking, "Sonuca bakıyor", "done");
@@ -2848,15 +2876,19 @@ impl Chat {
                     let name = text_of(&event["name"]);
                     let args = event["arguments"].clone();
                     let tool_started = Instant::now();
-                    let answer = if event["helper"] == true {
-                        self.helper_call(
-                            run_id,
-                            token,
-                            &name,
-                            &args,
-                            work.model_sharing == Some(true),
-                        )
-                        .await
+                    let helper = event["helper"] == true;
+                    if helper && matches!(name.as_str(), "web" | "repo_find" | "repo_map") {
+                        let (id, name, args) = (event["id"].clone(), name.clone(), args.clone());
+                        let share = work.model_sharing == Some(true);
+                        side.push(async move {
+                            let (content, ok) =
+                                self.helper_call(run_id, token, &name, &args, share).await;
+                            (id, content, ok)
+                        });
+                        continue;
+                    }
+                    let answer = if helper && !HELPER_TOOLS.contains(&name.as_str()) {
+                        ("Bu araç yan işçide yok.".to_string(), false)
                     } else {
                         match self
                             .run_call(
@@ -3114,6 +3146,10 @@ impl Chat {
             match name.as_str() {
                 "web" => self.web_tool(run_id, token, model_args).await,
                 "browser_check" => browser_check_tool(&args).await,
+                "make_site" => {
+                    self.make_site(engine, run_id, token, model_args, work, approve, stop)
+                        .await
+                }
                 "project_notes" => self.write_notes(&args),
                 "repo_map" => repo_map_tool(&args).await,
                 "repo_find" => self.repo_find_tool(&args).await,
@@ -3677,6 +3713,94 @@ impl Chat {
             ok: true,
             output: json!({ "status": "completed", "output": text }).to_string(),
             brief: String::new(),
+            job: None,
+        }
+    }
+
+    /// A whole site from the model's recipe: the server builds it from tested components (`/agent/site`), and each file is written here the way any
+    /// other is (approvals, undo, the ledger). One model answer makes a site.
+    #[allow(clippy::too_many_arguments)]
+    async fn make_site(
+        &self,
+        engine: &Engine,
+        run_id: &str,
+        token: &str,
+        args: &Value,
+        work: &mut Work,
+        approve: &Approve,
+        stop: &Stop,
+    ) -> ToolOutcome {
+        let folder = text_of(&args["folder"]);
+        let root = expand(&folder);
+        if !root.is_absolute() || !plain(&root) {
+            return refused("folder tam klasör yolu olmalı, ör. ~/Desktop/kafe-sitesi.");
+        }
+        if !args["recipe"].is_object() {
+            return refused("recipe gerekli.");
+        }
+        let bearer = self.token().unwrap_or_else(|_| token.to_string());
+        let asked = self
+            .http
+            .post(format!("{}/agent/site", self.server))
+            .bearer_auth(bearer)
+            .timeout(Duration::from_secs(90))
+            .json(&json!({ "runId": run_id, "recipe": args["recipe"] }))
+            .send()
+            .await;
+        let Ok(response) = asked else {
+            return refused("Sunucuya ulaşılamadı.");
+        };
+        let ok = response.status().is_success();
+        let answer = response.json::<Value>().await.unwrap_or_default();
+        if !ok {
+            return refused(
+                answer["error"]["message"]
+                    .as_str()
+                    .unwrap_or("Site kurulamadı."),
+            );
+        }
+        let problems: Vec<String> = answer["problems"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(text_of)
+            .collect();
+        let Some(files) = answer["files"].as_object() else {
+            return refused(&format!("Tarif kullanılamadı: {}", problems.join("; ")));
+        };
+        let mut written = Vec::new();
+        for (name, content) in files {
+            // Only a plain file name of the site itself; nothing that climbs out of the folder.
+            if name.contains(['/', '\\']) || name.starts_with('.') {
+                continue;
+            }
+            let path = root.join(name).to_string_lossy().to_string();
+            let content = work.vault.open_value(content);
+            let call = json!({ "path": path, "content": content });
+            let outcome = self
+                .local_tool(
+                    engine,
+                    "write_file",
+                    &call,
+                    &mut work.reach,
+                    approve,
+                    stop,
+                    Uuid::new_v4(),
+                )
+                .await;
+            work.ledger
+                .record("write_file", &call, outcome.ok, &outcome.output, None);
+            if !outcome.ok {
+                return outcome;
+            }
+            written.push(path);
+        }
+        ToolOutcome {
+            ok: true,
+            output: json!({ "status": "completed", "files": written, "left_out": problems,
+                "output": "Site hazır. index.html tarayıcıda doğrudan açılır. left_out boş değilse o bölümler şemaya uymadığı için konmadı." })
+            .to_string(),
+            brief: format!("{} dosya", written.len()),
             job: None,
         }
     }

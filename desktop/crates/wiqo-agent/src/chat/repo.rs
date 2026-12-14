@@ -686,6 +686,66 @@ fn search(
     ))
 }
 
+/// Who uses a symbol: every line that names it, apart from where it is defined, with the definition it sits in. "If I change this, what breaks?"
+/// The match is by name (no parser), so it is said to be so: two things of one name are both listed.
+fn uses(
+    root: &Path,
+    files: &[String],
+    index: &HashMap<String, Indexed>,
+    name: &str,
+) -> Vec<String> {
+    const MOST: usize = 25;
+    let Ok(word) = Regex::new(&format!(r"(?:^|[^\w$]){}(?:[^\w$]|$)", regex::escape(name))) else {
+        return Vec::new();
+    };
+    let mut ordered: Vec<&String> = files.iter().collect();
+    ordered.sort();
+    let mut found = Vec::new();
+    for file in ordered {
+        let Some(entry) = index.get(file) else {
+            continue;
+        };
+        if lang_of(Path::new(file)).is_none() {
+            continue;
+        }
+        let path = root.join(file);
+        if std::fs::metadata(&path).map_or(true, |meta| meta.len() > FIND_FILE_BYTES) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        for (at, line) in text.lines().enumerate() {
+            let number = at + 1;
+            let trimmed = line.trim_start();
+            if !line.contains(name)
+                || !word.is_match(line)
+                || trimmed.starts_with("//")
+                || trimmed.starts_with("import ")
+                || entry
+                    .symbols
+                    .iter()
+                    .any(|symbol| symbol.line == number && symbol.name == name)
+            {
+                continue;
+            }
+            let inside = entry
+                .symbols
+                .iter()
+                .filter(|symbol| symbol.line <= number)
+                .max_by_key(|symbol| symbol.line)
+                .map(|symbol| format!(" ({} içinde)", symbol.name))
+                .unwrap_or_default();
+            found.push(format!("{file}:{number}{inside}"));
+            if found.len() == MOST {
+                found.push("… (daha fazlası var)".into());
+                return found;
+            }
+        }
+    }
+    found
+}
+
 fn describe(file: &str, index: &HashMap<String, Indexed>, graph: &Graph) -> String {
     let Some(entry) = index.get(file) else {
         return format!(
@@ -764,7 +824,24 @@ pub(super) fn repo_map(root: &Path, query: Option<&str>, file: Option<&str>) -> 
                 .unwrap_or_else(|_| file.trim_start_matches("./").to_string());
             describe(&relative, &index, &graph)
         }
-        (None, Some(query)) => search(&files, &index, &graph, query),
+        (None, Some(query)) => {
+            let mut answer = search(&files, &index, &graph, query);
+            // A query that is exactly a symbol's name also says where it is used.
+            let defined = index
+                .values()
+                .flat_map(|entry| entry.symbols.iter())
+                .any(|symbol| symbol.name == query);
+            if defined && query.chars().count() >= 3 {
+                let used = uses(root, &files, &index, query);
+                if !used.is_empty() {
+                    answer = clip(format!(
+                        "{answer}\n\n\"{query}\" kullanılan satırlar (ada göre eşleşme):\n{}",
+                        used.join("\n")
+                    ));
+                }
+            }
+            answer
+        }
         (None, None) => overview(root, &files, &index, &graph),
     }
 }
@@ -808,6 +885,10 @@ mod tests {
             "{found}"
         );
         assert!(!found.contains("node_modules"), "{found}");
+        assert!(
+            found.contains("src/index.ts:2 (main içinde)"),
+            "the caller is named: {found}"
+        );
         let one = repo_map(&root, None, Some("src/util/math.ts"));
         assert!(
             one.contains("src/index.ts (1)") && one.contains("src/app.ts (2)"),
