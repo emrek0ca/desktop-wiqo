@@ -41,7 +41,10 @@ impl Pi {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .kill_on_drop(true);
+            .kill_on_drop(true)
+            // With the system's certificates asked for, the runtime reads the whole keychain before its first request: 6 to 9 s on every message
+            // (measured on a Mac that had NODE_USE_SYSTEM_CA=1 in its environment). The gateway's certificate is a public one.
+            .env("NODE_USE_SYSTEM_CA", "0");
         #[cfg(windows)]
         command.creation_flags(0x0800_0000);
         let mut child = command.spawn()?;

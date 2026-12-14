@@ -1706,9 +1706,16 @@ impl Chat {
                 device_id: device_id.to_string(),
             })?;
         }
+        let asked_server = std::time::Instant::now();
         let mut answer = self
             .stream_with_device(token, &body, auto_resume, &emit)
             .await?;
+        // What the server's own turn took before this computer could start (no content), for telling where a slow answer waits.
+        tracing::info!(
+            ms = asked_server.elapsed().as_millis() as u64,
+            handed_over = answer["localAgent"].is_object(),
+            "turn: server answered"
+        );
         let started = std::time::Instant::now();
         let mut stalls = 0usize;
         while started.elapsed() < Duration::from_secs(TASK_MINUTES * 60) {
