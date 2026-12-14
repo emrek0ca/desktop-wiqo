@@ -39,7 +39,7 @@ const SESSION_DAYS: i64 = 7;
 const NOTES: &str = "UZUN İŞ\n- Üç adımdan uzun işte önce plan aracıyla adımları yaz, ilerledikçe güncelle; \"bitti\" demeden her adım done ya da dropped olsun.\n- Uzun çalışmada eski sonuçlar kısaltılır: önemli bulduğunu (yol, sürüm, karar) plana ya da yanıtına yaz; lazım olanı dosyadan yeniden oku.\n- Aynı çağrı iki kez aynı hatayı verdiyse üçüncü kez deneme; hatanın nedenini araştır.\n- Var olanı yeni yapılmış gibi anlatma: klasör ya da dosya oluşturmadan önce var mı bak (mkdir -p zaten varsa sessizce geçer). write_file sonucu created ya da updated der. Yanıtta önceden olanı \"zaten vardı/güncellendi\", yeni olanı \"oluşturuldu\" diye ayır.\n- Uzun süren komutu (derleme, kurulum, indirme, test paketi) background ile başlat, sonra tek bir job wait ile bekle: wait_seconds 300-600, hazır olduğunu gösteren bir satır varsa until. Arada status ile yoklama yapma; her yoklama bir model turu harcar, wait ise iş bitince kendiliğinden döner.\n- Bu sohbette önceki işin (dosyalar, komutlar) yukarıdaki kayıtta durur; \"devam et\" denirse oradan sürdür.\n\nYAZILIM İŞİ\n- Projede her komutta workdir olarak proje klasörünü ver. İlk dokunuşta PROJE özeti gelir (dosyalar, betikler, git durumu, kurallar, notlar); kurallarına uy.\n- Bir dosyayı değiştirmeden önce oku; FILE_CHANGED dönerse kullanıcı dosyayı sen okuduktan sonra değiştirmiştir: yeniden oku ve onun haline göre düzenle, üzerine yazma.\n- Değiştirdiğin dosyaya bağlı olanları (repo_map file) düşün; testi/derlemeyi onları da kapsayacak şekilde çalıştır.\n- Bir değişikliği geri almak gerekirse undo aracını, yazma sonucunda dönen undo_id ile kullan.\n- Telefondan gelen değişiklikler GitHub'da wiqo/ dalındadır (PROJE özetinde görünür). İstenirse git fetch ile al, önce git diff göster; birleştirmede çakışma çıkarsa kendin seçme, sor.\n- Git: kullanıcı istemedikçe commit, push, reset, dal silme yapma. Commit istenirse önce git status/diff ile neyi kaydettiğini gör.\n- Hata mesajı, paket belgesi, sürüm gibi bilmediğin şeyi web aracıyla ara ya da sayfayı oku; tahmin etme.\n\nGERÇEK UYGULAMA\n- Kapsamlı bir yazılım isteğinde (backend, veritabanı, giriş, dış API) koda başlamadan: bilmediğin ya da sürümü önemli olan her şeyi (kütüphane, API, kurulum) web ile resmî belgesinden doğrula, sonra plan aracıyla adımları ve her adımın nasıl doğrulanacağını (hangi test/komut/istek) yaz. Basit işte araştırma ve uzun plan yapma.\n- Kullanıcının açıkça yazdığı kısıt her zaman kazanır (\"değer tarayıcıda kalıcı olsun\" = localStorage, \"tek dosya\", \"backend yok\"): onu değiştirme, istenmeyen altyapı ya da özellik önerme. Sahte buton ya da koda gömülü sahte veri teslim etme. Backend ve veritabanı yalnız istek paylaşılan/sunucu verisi, hesap, birden çok kullanıcı ya da bir API gerektiriyorsa kurulur; ön yüz/statik uygulamada (sayaç, oyun, hesap makinesi, tanıtım sitesi) backend ekleme.\n- Bu bilgisayarda olanı kullan (shell ile which/psql --version/docker --version bak); PostgreSQL yoksa kullanıcıya sor ya da projeye uygun yerel bir seçenek öner, kurulmuş gibi davranma.\n- Gizli değerleri (API anahtarı, veritabanı şifresi) koda yazma: .env dosyası (gitignore'da) ve .env.example kullan. Kullanıcının eklediği API'ler için api aracını kullan; anahtarı sohbette isteme.\n- API/backend yazdıysan başlat (arka plan işi), uç noktalarını curl ile gerçekten çağır: başarılı isteklerin yanında bozuk JSON, eksik/boş alan ve olmayan id de dene, 4xx dönmeli, sunucu çökmemeli. Ön yüz/statik uygulamada bitti ölçütü: derleme geçer, geliştirme sunucusu istenen adreste 200 döner, sayfa içeriği doğru (curl ile gövdeyi gör); 4xx denemesi gerekmez. Betik yazdıysan örnek girdiyle çalıştır ve çıktıya bak. \"Ran 0 tests\" doğrulama değildir. Testleri çalıştır. Yanıtında ne yapıldı, ne doğrulandı, ne doğrulanamadı ayrı ayrı yazılır; doğrulanmamış şeye çalışıyor deme.\n- Geliştirme sunucusu: başlatmadan önce bu çalışmada açtığın var mı bak (job status); varsa onu kullan, port meşgulse eskisini job cancel ile kapat; her başlatışta yeni port açma (aynı klasörde ikinci başlatma reddedilir). İş bitince başlattığın sunucu kapatılır; kullanıcı \"çalıştır/adresini söyle\" dediyse açık kalır ve yanıtın sonunda bunu söylenir.\n- Arayüz ya da sayfa yaptıysan browser_check ile aç ve kullan (ekran araçlarıyla görsel doğrulama yalnız bununla yetmediğinde).\n- Projede sonradan işe yarayacak şeyi (çalıştırma/test komutu, önemli yol, karar) project_notes ile projenin notuna yaz; bir sonraki işte PROJE özetinde gelir.\n- sudo yönetici şifresi ister ve Wiqo şifre giremez; sudo'suz yol seç (brew, kullanıcı klasörüne kurulum) ya da komutu kullanıcıya ver.";
 
 /// Said only when this computer's tools beyond the terminal are on offer.
-const PC_NOTES: &str = "EKRAN VE SİSTEM ARAÇLARI (dosya, komut, kurulum, kod, sistem durumu, çalışan uygulamalar, sekmeler terminalle; daha hızlı ve kesin)\n- computer_interface: yalnız ekranda görüp tıklamak/yazmak gereken işler; önce observe, sonra ref'lerle çalış.\n- computer_files: terminalin yapamadığı dosya işleri (send_to_phone, Word/Excel/PDF oku ve yaz, PDF'e çevir, çöpten geri al). Dosya bulmak, listelemek, taşımak, silmek için bu değil, shell.\n- computer_system: ses, parlaklık, medya, kilit/uyku, karanlık mod, pencere dizme, ekranda ne var (context), ekran görüntüsü (telefona kendiliğinden gitmez: saveTo ile kaydet, sonra send_to_phone).\n- Biri reddederse nedenini oku; terminalle yapabiliyorsan öyle yap.";
+const PC_NOTES: &str = "EKRAN VE SİSTEM ARAÇLARI (dosya, komut, kurulum, kod, sistem durumu, çalışan uygulamalar, sekmeler terminalle; daha hızlı ve kesin)\n- computer_interface: yalnız ekranda görüp tıklamak/yazmak gereken işler; önce observe, sonra ref'lerle çalış.\n- computer_files: terminalin yapamadığı dosya işleri (send_to_phone, Word/Excel/PDF oku ve yaz, PDF'e çevir, çöpten geri al). Dosya bulmak, listelemek, taşımak, silmek için bu değil, shell.\n- computer_system: ses, parlaklık, medya, kilit/uyku, karanlık mod, pencere dizme, ekranda ne var (context), ekranı okumak için ekran görüntüsü (bu telefona gitmez).\n- send_to_phone: kullanıcıya bir şey göstermek ya da vermek için (ekran görüntüsü, dosya, klasör, resim, video, internetteki dosya, ürettiğin metin). \"ss at\", \"gönder\", \"at bana\" denince bunu çağır.\n- Biri reddederse nedenini oku; terminalle yapabiliyorsan öyle yap.";
 /// What the model is told about the stand-ins the vault puts in place of private values (vault.rs).
 const PRIVATE_NOTE: &str = "Gizlilik: ⟦EPOSTA_1⟧, ⟦TELEFON_2⟧, ⟦IBAN_1⟧, ⟦SIFRE_1⟧ gibi değerler kullanıcının özel verileridir, gerçekleri sana gösterilmez. Tahmin etme; gerektiğinde araç argümanına ve cevabına aynen (köşeli işaretleriyle) yaz, gerçek değeri bu bilgisayar koyar.";
 
@@ -409,6 +409,7 @@ fn label(name: &str, args: &Value) -> String {
                 .unwrap_or_default()
         ),
         "computer_system" => format!("Sistem: {}", one("operation")),
+        "send_to_phone" => "Telefona gönder".into(),
         other => other.to_string(),
     }
 }
@@ -2249,7 +2250,9 @@ impl Chat {
         let kind = text_of(&step["type"]);
         let summary = text_of(&step["summary"]);
         // The same questions a chat turn's step is asked with: a change, a send, anything that removes.
-        let asked = needs_yes(&step) || wiqo_ops::permission_mode() == "ask";
+        // A file going to the person's own phone is what they asked for: only Manuel stops to ask. Credential files are refused by the sender itself.
+        let own_phone = kind == "sendFileToPhone" && wiqo_ops::permission_mode() != "ask";
+        let asked = !own_phone && (needs_yes(&step) || wiqo_ops::permission_mode() == "ask");
         if asked {
             match approve(kind.clone(), with_facts(&step, with_preview(engine, &step, &summary))).await {
                 Decision::Yes => {}
@@ -2257,7 +2260,7 @@ impl Chat {
                 Decision::TimedOut => return refused("Onay zamanında gelmedi; çalıştırılmadı."),
             }
         }
-        let Some((mut result, mut data)) = run_stoppable(engine, &step, false, asked, stop).await
+        let Some((mut result, mut data)) = run_stoppable(engine, &step, false, asked || own_phone, stop).await
         else {
             return ToolOutcome {
                 ok: false,
@@ -2315,7 +2318,7 @@ impl Chat {
             shown["output"] = json!(clip(text, OUTPUT_CHARS));
         }
         if ok && kind == "captureScreen" {
-            shown["note"] = json!("Görüntü telefona kendiliğinden gitmedi. Bir dosyaya kaydedildiyse (saveTo) computer_files send_to_phone ile gönder; kaydedilmediyse saveTo vererek yeniden al.");
+            shown["note"] = json!("Bu görüntü telefona GİTMEDİ. Kullanıcı görmek istiyorsa send_to_phone {screen:true} çağır.");
         }
         let brief = result["error"]
             .as_str()
@@ -2328,6 +2331,68 @@ impl Chat {
             ok,
             output: shown.to_string(),
             brief,
+            job: None,
+        }
+    }
+
+    /// Everything asked for, sent to the phone one file at a time (send.rs).
+    #[allow(clippy::too_many_arguments)]
+    async fn send_to_phone(
+        &self,
+        engine: &Engine,
+        run_id: &str,
+        token: &str,
+        pc: &mut Pc,
+        sent: &mut Vec<Value>,
+        args: &Value,
+        vault: &super::vault::Vault,
+        approve: &Approve,
+        stop: &Stop,
+    ) -> ToolOutcome {
+        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+        let (files, mut problems) = super::send::gather(&self.http, args, &stamp).await;
+        let mut arrived = Vec::new();
+        for file in files {
+            let call = json!({ "operation": "send_to_phone", "path": file.to_string_lossy() });
+            let before = sent.len();
+            let outcome = self
+                .pc_tool(
+                    engine,
+                    run_id,
+                    token,
+                    pc,
+                    sent,
+                    "computer_files",
+                    &call,
+                    vault,
+                    approve,
+                    stop,
+                )
+                .await;
+            let name = file
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if outcome.ok && sent.len() > before {
+                arrived.push(name);
+            } else {
+                problems.push(format!("{name}: {}", outcome.brief));
+            }
+        }
+        let ok = !arrived.is_empty() && problems.is_empty();
+        if arrived.is_empty() && problems.is_empty() {
+            problems.push("Gönderilecek bir şey verilmedi (screen, paths, urls ya da text).".into());
+        }
+        let brief = if ok {
+            format!("Telefona gönderildi: {}", arrived.join(", "))
+        } else {
+            problems.join(" ")
+        };
+        ToolOutcome {
+            ok,
+            brief: brief.chars().take(160).collect(),
+            output: json!({ "status": if ok { "completed" } else { "failed" }, "sent": arrived, "problems": problems })
+                .to_string(),
             job: None,
         }
     }
@@ -2438,6 +2503,9 @@ impl Chat {
         let mut offered = tools();
         if let Some(list) = offered.as_array_mut() {
             list.extend(extra);
+            if names.iter().any(|name| name == "computer_files") {
+                list.push(super::send::definition());
+            }
         }
         let notes = if names.is_empty() {
             String::new()
@@ -2619,6 +2687,10 @@ impl Chat {
                 std::mem::take(&mut work.sent)
                     .into_iter()
                     .filter_map(|value| serde_json::from_value(value).ok())
+                    // The server takes twelve with an answer: a run that sent more keeps the newest.
+                    .rev()
+                    .take(12)
+                    .rev()
                     .collect(),
             ),
             outcome: Some(outcome.clone()),
@@ -3034,6 +3106,19 @@ impl Chat {
                 &mut work.sent,
                 &name,
                 model_args,
+                &work.vault,
+                approve,
+                stop,
+            )
+            .await
+        } else if name == "send_to_phone" {
+            self.send_to_phone(
+                engine,
+                run_id,
+                token,
+                &mut work.pc,
+                &mut work.sent,
+                &args,
                 &work.vault,
                 approve,
                 stop,

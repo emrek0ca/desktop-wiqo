@@ -29,6 +29,7 @@ mod page;
 mod pi;
 mod progress;
 mod repo;
+mod send;
 pub(crate) mod sessions;
 mod syntax;
 mod vault;
