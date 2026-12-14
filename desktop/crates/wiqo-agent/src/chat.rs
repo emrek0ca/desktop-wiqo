@@ -23,13 +23,13 @@ mod digest;
 mod discover;
 mod discover_media;
 mod ledger;
-pub(crate) mod sessions;
 mod local;
-mod pi;
 mod memory;
 mod page;
+mod pi;
 mod progress;
 mod repo;
+pub(crate) mod sessions;
 mod syntax;
 mod vault;
 
@@ -113,6 +113,23 @@ pub enum Decision {
     TimedOut,
 }
 
+/// What the person wrote while answering a question, kept until the step that asked reads it.
+static NOTES: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+pub(crate) fn keep_note(question: String, note: String) {
+    let mut notes = NOTES.lock().expect("notes lock");
+    notes.push((question, note));
+    if notes.len() > 16 {
+        notes.remove(0);
+    }
+}
+
+pub(crate) fn take_note(question: &str) -> Option<String> {
+    let mut notes = NOTES.lock().expect("notes lock");
+    let at = notes.iter().position(|(asked, _)| asked == question)?;
+    Some(notes.remove(at).1)
+}
+
 /// Asks the person before a step that changes, deletes or sends (the operation and the sentence they read).
 pub type Approve =
     dyn Fn(String, String) -> futures_util::future::BoxFuture<'static, Decision> + Send + Sync;
@@ -121,6 +138,9 @@ pub type Approve =
 /// only for what the person allowed once and for all) or that the server marked. A read never asks (`requiresUserPresence` marks reads of private
 /// files too); a press on the screen that cannot be taken back is asked by the computer itself (DESKTOP_APPROVAL_REQUIRED).
 pub(crate) fn needs_yes(step: &Value) -> bool {
+    if wiqo_ops::permission_mode() == "full" {
+        return false;
+    }
     // Full access (the person's own switch on this computer): the work goes on without a yes for each step. Sends and anything that removes still ask;
     // a press on the screen that cannot be taken back is asked by the computer itself either way.
     if wiqo_ops::full_access() && !asks_to_send(step) && !removes_something(step) {
@@ -598,9 +618,17 @@ impl Chat {
 
     /// The session the interface signed in with (the phone app's screens on the desktop), so this computer's agent works for the same account.
     pub async fn adopt(&self, token: &str) -> Result<String> {
-        let me = self.call(reqwest::Method::GET, "auth/me", None, Some(token)).await?;
+        let me = self
+            .call(reqwest::Method::GET, "auth/me", None, Some(token))
+            .await?;
         let email = me["email"].as_str().unwrap_or("").to_string();
-        self.store(Some(Account { email: email.clone(), token: token.to_string() }), None)?;
+        self.store(
+            Some(Account {
+                email: email.clone(),
+                token: token.to_string(),
+            }),
+            None,
+        )?;
         Ok(email)
     }
 
@@ -1247,7 +1275,8 @@ impl Chat {
             // Whole lines are decoded, never a piece: a letter of two bytes may lie across two pieces.
             buffer.extend_from_slice(&chunk);
             while let Some(end) = buffer.iter().position(|byte| *byte == b'\n') {
-                let line = String::from_utf8_lossy(&buffer.drain(..=end).collect::<Vec<u8>>()).into_owned();
+                let line = String::from_utf8_lossy(&buffer.drain(..=end).collect::<Vec<u8>>())
+                    .into_owned();
                 let Some(event) = parse_event_line(&line) else {
                     continue;
                 };
@@ -1311,7 +1340,12 @@ impl Chat {
             _ => bail!("Bu işlem yapılamıyor."),
         };
         // Also the Ana Sayfa panels, which the phone's home page uses.
-        let allowed = path.starts_with("code-sync/") || path == "panels" || path.starts_with("panels/") || path.starts_with("panels?") || path == "billing/plans" || path == "billing/subscription";
+        let allowed = path.starts_with("code-sync/")
+            || path == "panels"
+            || path.starts_with("panels/")
+            || path.starts_with("panels?")
+            || path == "billing/plans"
+            || path == "billing/subscription";
         if !allowed
             || path.contains("..")
             || path.contains('#')
@@ -1968,7 +2002,8 @@ impl Chat {
             // Whole lines are decoded, never a piece: a letter of two bytes may lie across two pieces.
             buffer.extend_from_slice(&chunk);
             while let Some(end) = buffer.iter().position(|byte| *byte == b'\n') {
-                let line = String::from_utf8_lossy(&buffer.drain(..=end).collect::<Vec<u8>>()).into_owned();
+                let line = String::from_utf8_lossy(&buffer.drain(..=end).collect::<Vec<u8>>())
+                    .into_owned();
                 let Some(payload) = line.trim().strip_prefix("data:") else {
                     continue;
                 };

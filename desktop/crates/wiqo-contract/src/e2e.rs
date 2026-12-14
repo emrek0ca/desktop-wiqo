@@ -29,17 +29,27 @@ pub fn key_pair() -> ([u8; 32], String) {
 
 /// The pairing's end-to-end key (hex), from this side's secret, the other side's public key and the pairing session id.
 pub fn shared_key(secret: &[u8; 32], peer_public: &str, pairing_session: &str) -> Option<String> {
-    let peer: [u8; 32] = URL_SAFE_NO_PAD.decode(peer_public.trim()).ok()?.try_into().ok()?;
+    let peer: [u8; 32] = URL_SAFE_NO_PAD
+        .decode(peer_public.trim())
+        .ok()?
+        .try_into()
+        .ok()?;
     let shared = StaticSecret::from(*secret).diffie_hellman(&PublicKey::from(peer));
     if !shared.was_contributory() {
         return None;
     }
-    Some(hmac_hex(shared.as_bytes(), format!("wiqo-e2e:v1:{pairing_session}").as_bytes()))
+    Some(hmac_hex(
+        shared.as_bytes(),
+        format!("wiqo-e2e:v1:{pairing_session}").as_bytes(),
+    ))
 }
 
 /// The remote screen's sealing key for one session: (input signing key as hex, AES key).
 pub fn remote_keys(e2e_key: &str, session: &str, nonce: &str) -> (String, [u8; 32]) {
-    let signing = hmac_hex(e2e_key.as_bytes(), format!("wiqo-remote:v2:{session}:{nonce}").as_bytes());
+    let signing = hmac_hex(
+        e2e_key.as_bytes(),
+        format!("wiqo-remote:v2:{session}:{nonce}").as_bytes(),
+    );
     let mut seal = [0u8; 32];
     seal.copy_from_slice(&hmac_bytes(signing.as_bytes(), b"wiqo-remote-seal"));
     (signing, seal)
@@ -50,7 +60,9 @@ pub fn seal(key: &[u8; 32], plain: &[u8]) -> Vec<u8> {
     let mut iv = [0u8; 12];
     rand::rng().fill_bytes(&mut iv);
     let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
-    let body = cipher.encrypt(Nonce::from_slice(&iv), plain).expect("AES-GCM seals any length");
+    let body = cipher
+        .encrypt(Nonce::from_slice(&iv), plain)
+        .expect("AES-GCM seals any length");
     [iv.as_slice(), body.as_slice()].concat()
 }
 
@@ -59,7 +71,9 @@ pub fn open(key: &[u8; 32], sealed: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
-    cipher.decrypt(Nonce::from_slice(&sealed[..12]), &sealed[12..]).ok()
+    cipher
+        .decrypt(Nonce::from_slice(&sealed[..12]), &sealed[12..])
+        .ok()
 }
 
 /// A sealed text line: "e." + base64(iv + ciphertext + tag).
@@ -73,7 +87,8 @@ pub fn open_text(key: &[u8; 32], line: &str) -> Option<String> {
 }
 
 fn hmac_bytes(key: &[u8], message: &[u8]) -> Vec<u8> {
-    let mut mac = <HmacSha256 as Mac>::new_from_slice(key).expect("HMAC accepts keys of any length");
+    let mut mac =
+        <HmacSha256 as Mac>::new_from_slice(key).expect("HMAC accepts keys of any length");
     mac.update(message);
     mac.finalize().into_bytes().to_vec()
 }
@@ -93,10 +108,19 @@ mod tests {
         let b: [u8; 32] = std::array::from_fn(|i| i as u8 + 33);
         let b_public = URL_SAFE_NO_PAD.encode(PublicKey::from(&StaticSecret::from(b)).as_bytes());
         let e2e = shared_key(&a, &b_public, "s1").unwrap();
-        assert_eq!(e2e, "88e85292c2fe677bb8fc19687243a46f07893eae65f2e88820d710b8d1a70dab");
+        assert_eq!(
+            e2e,
+            "88e85292c2fe677bb8fc19687243a46f07893eae65f2e88820d710b8d1a70dab"
+        );
         let (signing, seal) = remote_keys(&e2e, "sess", "nonce");
-        assert_eq!(signing, "5ec5f33873c31ff2181154fd52f6805d1fc3076947c465ac1155e105bc606583");
-        assert_eq!(hex::encode(seal), "8597f07a2d5b066b32326653bdaee8994ea46c43fa04cc06908e9c96639f4a39");
+        assert_eq!(
+            signing,
+            "5ec5f33873c31ff2181154fd52f6805d1fc3076947c465ac1155e105bc606583"
+        );
+        assert_eq!(
+            hex::encode(seal),
+            "8597f07a2d5b066b32326653bdaee8994ea46c43fa04cc06908e9c96639f4a39"
+        );
     }
 
     #[test]

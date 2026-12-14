@@ -122,8 +122,13 @@ fn remote_session(
     Some(RemoteSession {
         socket_url: format!("{socket}/remote/socket?session={session}&role=host"),
         access_token: credentials.access_token,
-        session_key: e2e.as_deref().map_or_else(|| wiqo_contract::remote_session_key(&token, session, nonce), |key| wiqo_contract::e2e::remote_keys(key, session, nonce).0),
-        seal_key: e2e.as_deref().map(|key| wiqo_contract::e2e::remote_keys(key, session, nonce).1),
+        session_key: e2e.as_deref().map_or_else(
+            || wiqo_contract::remote_session_key(&token, session, nonce),
+            |key| wiqo_contract::e2e::remote_keys(key, session, nonce).0,
+        ),
+        seal_key: e2e
+            .as_deref()
+            .map(|key| wiqo_contract::e2e::remote_keys(key, session, nonce).1),
         max_width: value["maxWidth"]
             .as_u64()
             .map_or(1600, |width| width.clamp(480, 2560) as u32),

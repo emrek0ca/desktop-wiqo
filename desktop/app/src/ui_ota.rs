@@ -37,9 +37,20 @@ fn folder() -> Option<PathBuf> {
 
 fn verify(zip: &[u8], signature_b64: &str) -> bool {
     let engine = base64::engine::general_purpose::STANDARD;
-    let (Ok(key_text), Ok(sig_text)) = (engine.decode(PUBKEY), engine.decode(signature_b64.trim())) else { return false };
-    let (Ok(key_text), Ok(sig_text)) = (String::from_utf8(key_text), String::from_utf8(sig_text)) else { return false };
-    let (Ok(key), Ok(signature)) = (minisign_verify::PublicKey::decode(&key_text), minisign_verify::Signature::decode(&sig_text)) else { return false };
+    let (Ok(key_text), Ok(sig_text)) = (engine.decode(PUBKEY), engine.decode(signature_b64.trim()))
+    else {
+        return false;
+    };
+    let (Ok(key_text), Ok(sig_text)) = (String::from_utf8(key_text), String::from_utf8(sig_text))
+    else {
+        return false;
+    };
+    let (Ok(key), Ok(signature)) = (
+        minisign_verify::PublicKey::decode(&key_text),
+        minisign_verify::Signature::decode(&sig_text),
+    ) else {
+        return false;
+    };
     key.verify(zip, &signature, true).is_ok()
 }
 
@@ -49,7 +60,9 @@ fn unpack(zip: &[u8]) -> Option<HashMap<String, Vec<u8>>> {
     let mut files = HashMap::new();
     for index in 0..archive.len() {
         let mut file = archive.by_index(index).ok()?;
-        if file.is_dir() { continue; }
+        if file.is_dir() {
+            continue;
+        }
         let name = file.enclosed_name()?.to_string_lossy().replace('\\', "/");
         let mut bytes = Vec::with_capacity(file.size() as usize);
         file.read_to_end(&mut bytes).ok()?;
@@ -61,11 +74,16 @@ fn unpack(zip: &[u8]) -> Option<HashMap<String, Vec<u8>>> {
 /// The bundle kept from an earlier download, checked again on every launch.
 fn load_active() -> Option<(u64, HashMap<String, Vec<u8>>)> {
     let dir = folder()?;
-    let release: Release = serde_json::from_slice(&std::fs::read(dir.join("active.json")).ok()?).ok()?;
-    if release.app != APP_VERSION { return None; }
+    let release: Release =
+        serde_json::from_slice(&std::fs::read(dir.join("active.json")).ok()?).ok()?;
+    if release.app != APP_VERSION {
+        return None;
+    }
     let zip = std::fs::read(dir.join("active.zip")).ok()?;
     if !verify(&zip, &release.signature) {
-        tracing::warn!("ui-ota: the kept bundle's signature does not check; using the built-in interface");
+        tracing::warn!(
+            "ui-ota: the kept bundle's signature does not check; using the built-in interface"
+        );
         return None;
     }
     unpack(&zip).map(|files| (release.version, files))
@@ -90,14 +108,24 @@ impl<R: Runtime> Assets<R> for OtaAssets<R> {
     }
 
     fn iter(&self) -> Box<AssetsIter<'_>> {
-        let own = self.files.iter().map(|(key, bytes)| (Cow::Borrowed(key.as_str()), Cow::Borrowed(bytes.as_slice())));
-        let rest = self.embedded.iter().filter(|(key, _)| !self.files.contains_key(key.as_ref()));
+        let own = self
+            .files
+            .iter()
+            .map(|(key, bytes)| (Cow::Borrowed(key.as_str()), Cow::Borrowed(bytes.as_slice())));
+        let rest = self
+            .embedded
+            .iter()
+            .filter(|(key, _)| !self.files.contains_key(key.as_ref()));
         Box::new(own.chain(rest))
     }
 
     fn csp_hashes(&self, html_path: &AssetKey) -> Box<dyn Iterator<Item = CspHash<'_>> + '_> {
         // The built-in page's hashes do not describe a page from a bundle (the interface keeps no inline scripts; the CSP allows its own files).
-        if self.files.contains_key(html_path.as_ref()) { Box::new(std::iter::empty()) } else { self.embedded.csp_hashes(html_path) }
+        if self.files.contains_key(html_path.as_ref()) {
+            Box::new(std::iter::empty())
+        } else {
+            self.embedded.csp_hashes(html_path)
+        }
     }
 }
 
@@ -106,36 +134,87 @@ static ACTIVE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(
 
 /// Lays a kept, verified bundle over the app's own assets (call before the app is built).
 pub fn install<R: Runtime>(context: &mut tauri::Context<R>) {
-    let Some((version, files)) = load_active() else { return };
-    tracing::info!("ui-ota: interface bundle {version} ({} files) for {APP_VERSION}", files.len());
+    let Some((version, files)) = load_active() else {
+        return;
+    };
+    tracing::info!(
+        "ui-ota: interface bundle {version} ({} files) for {APP_VERSION}",
+        files.len()
+    );
     ACTIVE.store(version, std::sync::atomic::Ordering::Relaxed);
-    let placeholder: Box<dyn Assets<R>> = Box::new(OtaAssets::<R> { files: HashMap::new(), embedded: Box::new(Empty) });
+    let placeholder: Box<dyn Assets<R>> = Box::new(OtaAssets::<R> {
+        files: HashMap::new(),
+        embedded: Box::new(Empty),
+    });
     let embedded = context.set_assets(placeholder);
     context.set_assets(Box::new(OtaAssets { files, embedded }));
 }
 
 struct Empty;
 impl<R: Runtime> Assets<R> for Empty {
-    fn get(&self, _key: &AssetKey) -> Option<Cow<'_, [u8]>> { None }
-    fn iter(&self) -> Box<AssetsIter<'_>> { Box::new(std::iter::empty()) }
-    fn csp_hashes(&self, _html_path: &AssetKey) -> Box<dyn Iterator<Item = CspHash<'_>> + '_> { Box::new(std::iter::empty()) }
+    fn get(&self, _key: &AssetKey) -> Option<Cow<'_, [u8]>> {
+        None
+    }
+    fn iter(&self) -> Box<AssetsIter<'_>> {
+        Box::new(std::iter::empty())
+    }
+    fn csp_hashes(&self, _html_path: &AssetKey) -> Box<dyn Iterator<Item = CspHash<'_>> + '_> {
+        Box::new(std::iter::empty())
+    }
 }
 
 async fn check_once(http: &reqwest::Client) -> Result<Option<u64>, String> {
-    let release: Release = http.get(FEED).timeout(Duration::from_secs(20)).send().await.map_err(|e| e.to_string())?
-        .error_for_status().map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
-    if release.app != APP_VERSION || release.version <= ACTIVE.load(std::sync::atomic::Ordering::Relaxed) { return Ok(None); }
-    if !release.url.starts_with("https://api.wiqoai.com/desktop-updates/ui/") { return Err("unexpected bundle address".into()); }
-    let zip = http.get(&release.url).timeout(Duration::from_secs(120)).send().await.map_err(|e| e.to_string())?
-        .error_for_status().map_err(|e| e.to_string())?.bytes().await.map_err(|e| e.to_string())?;
-    if zip.len() > MAX_BUNDLE { return Err("bundle too large".into()); }
-    if !verify(&zip, &release.signature) { return Err("signature does not check".into()); }
-    if unpack(&zip).is_none() { return Err("not a sound bundle".into()); }
+    let release: Release = http
+        .get(FEED)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+    if release.app != APP_VERSION
+        || release.version <= ACTIVE.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return Ok(None);
+    }
+    if !release
+        .url
+        .starts_with("https://api.wiqoai.com/desktop-updates/ui/")
+    {
+        return Err("unexpected bundle address".into());
+    }
+    let zip = http
+        .get(&release.url)
+        .timeout(Duration::from_secs(120))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?
+        .bytes()
+        .await
+        .map_err(|e| e.to_string())?;
+    if zip.len() > MAX_BUNDLE {
+        return Err("bundle too large".into());
+    }
+    if !verify(&zip, &release.signature) {
+        return Err("signature does not check".into());
+    }
+    if unpack(&zip).is_none() {
+        return Err("not a sound bundle".into());
+    }
     let dir = folder().ok_or("no data folder")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     // Written next to the active files and renamed over them, so a crash midway never leaves half a bundle.
     std::fs::write(dir.join("next.zip"), &zip).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("next.json"), serde_json::to_vec(&release).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::write(
+        dir.join("next.json"),
+        serde_json::to_vec(&release).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     std::fs::rename(dir.join("next.zip"), dir.join("active.zip")).map_err(|e| e.to_string())?;
     std::fs::rename(dir.join("next.json"), dir.join("active.json")).map_err(|e| e.to_string())?;
     ACTIVE.store(release.version, std::sync::atomic::Ordering::Relaxed);
@@ -150,7 +229,9 @@ pub fn watch<R: Runtime>(app: tauri::AppHandle<R>) {
         loop {
             match check_once(&http).await {
                 Ok(Some(version)) => {
-                    tracing::info!("ui-ota: interface {version} downloaded; used from the next launch");
+                    tracing::info!(
+                        "ui-ota: interface {version} downloaded; used from the next launch"
+                    );
                     let _ = app.emit("ui-ota-ready", version);
                 }
                 Ok(None) => {}
@@ -164,5 +245,8 @@ pub fn watch<R: Runtime>(app: tauri::AppHandle<R>) {
 /// The version of the interface in use, for Ayarlar (0 = built in).
 #[tauri::command]
 pub fn ui_version() -> String {
-    match ACTIVE.load(std::sync::atomic::Ordering::Relaxed) { 0 => APP_VERSION.to_string(), v => format!("{APP_VERSION} · arayüz {v}") }
+    match ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => APP_VERSION.to_string(),
+        v => format!("{APP_VERSION} · arayüz {v}"),
+    }
 }

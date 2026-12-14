@@ -221,7 +221,10 @@ mod tests {
         let sessions = Sessions::default();
         let mut queue = sessions.queue().unwrap();
         assert!(sessions.begin("t1", "r1", "c1", "merhaba"));
-        assert!(!sessions.begin("t2", "r2", "c1", "ikinci"), "one turn at a time");
+        assert!(
+            !sessions.begin("t2", "r2", "c1", "ikinci"),
+            "one turn at a time"
+        );
         sessions.record("t1", &json!({ "type": "delta", "text": "Bir " }));
         sessions.record("t1", &json!({ "type": "delta", "text": "iki" }));
         assert!(drain(&mut queue).is_empty(), "nobody watches yet");
@@ -242,7 +245,11 @@ mod tests {
     fn an_open_question_is_in_the_snapshot_and_its_answer_is_told() {
         let sessions = Sessions::default();
         let mut queue = sessions.queue().unwrap();
-        sessions.asked("a1", "c1", json!({ "type": "approval", "approvalId": "a1" }));
+        sessions.asked(
+            "a1",
+            "c1",
+            json!({ "type": "approval", "approvalId": "a1" }),
+        );
         assert_eq!(sessions.state_of("c1"), (false, true));
         sessions.watch("c1", true);
         sessions.watch("c1", false);

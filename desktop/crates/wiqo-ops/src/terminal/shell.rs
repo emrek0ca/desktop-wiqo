@@ -639,7 +639,8 @@ pub fn run_tracked(
     };
     // "Tam yetki" means no sandbox: inside one, `ps` cannot start, apps refuse AppleScript (-10004) and Homebrew fails, all of which read to the
     // person as missing permissions although they gave them all. The refused command patterns (policy) stay.
-    let scope = scope.filter(|_| !super::policy::full_access());
+    let scope = scope
+        .filter(|scope| !super::policy::full_access() && matches!(scope, WriteScope::ReadOnly));
     let mut process = match (cfg!(target_os = "macos"), scope) {
         (true, Some(scope)) => {
             let mut sandboxed = crate::process::command("/usr/bin/sandbox-exec");

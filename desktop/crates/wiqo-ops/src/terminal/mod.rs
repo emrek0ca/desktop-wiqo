@@ -3,10 +3,10 @@
 //! command policy, and an undo record for file changes.
 
 pub(crate) mod code;
-#[cfg(windows)]
-mod low_integrity;
 mod edit;
 mod jobs;
+#[cfg(windows)]
+mod low_integrity;
 mod policy;
 mod profile;
 pub(crate) mod shell;
@@ -29,7 +29,8 @@ use wiqo_core::wire::{timestamp, CommandResult, CommandStatus, WireError};
 
 pub use edit::undo_recorded;
 pub use policy::{
-    changes_nothing, full_access, is_forbidden, is_read_only, redact_secrets, set_full_access,
+    changes_nothing, full_access, is_forbidden, is_read_only, permission_mode, redact_secrets,
+    set_full_access, set_permission_mode,
 };
 use policy::{READ_WITHOUT_GRANT_ID, SCRATCH_FOLDER};
 pub use shell::windows_powershell;

@@ -466,11 +466,16 @@ fn approval_request(
     let approval = wiqo_contract::schema_generated::Approval {
         id: question.id.clone(),
         kind: wiqo_contract::schema_generated::ApprovalKind::PcApproval,
-        title: "PC'de işlem".to_string(),
+        title: if question.kind == "question" {
+            "Wiqo soruyor"
+        } else {
+            "İzin gerekiyor"
+        }
+        .to_string(),
         summary: question.detail.clone(),
         details: Default::default(),
-        is_destructive: true,
-        requires_user_presence: true,
+        is_destructive: question.kind != "question",
+        requires_user_presence: question.kind != "question",
         expires_at: expires_at.to_rfc3339(),
         device_id: None,
         request_id: question.request_id.clone(),
@@ -701,7 +706,13 @@ impl Desktop {
         let hostname = computer_name();
         let identity = Identity::load_or_create(&dir, &hostname)?;
         let settings = Arc::new(Settings::open(&dir));
-        wiqo_ops::set_full_access(settings.snapshot().full_access);
+        let chosen = settings.snapshot();
+        wiqo_ops::set_permission_mode(
+            chosen
+                .permission_mode
+                .as_deref()
+                .unwrap_or(if chosen.full_access { "auto" } else { "ask" }),
+        );
         // The keychain holds the tokens, except for a data folder of its own (tests, a second profile).
         let vault = Arc::new(wiqo_core::vault::Vault::new(
             std::env::var_os("WIQO_DATA_DIR").is_none(),
@@ -1087,6 +1098,23 @@ impl Desktop {
                     if let (Some(id), Some(approved)) =
                         (value["approvalId"].as_str(), value["approved"].as_bool())
                     {
+                        if let Some(note) = value["note"]
+                            .as_str()
+                            .map(str::trim)
+                            .filter(|note| !note.is_empty())
+                        {
+                            let detail = self
+                                .shared
+                                .open_questions
+                                .lock()
+                                .expect("questions lock")
+                                .iter()
+                                .find(|(question, _)| question.id == id)
+                                .map(|(question, _)| question.detail.clone());
+                            if let Some(detail) = detail {
+                                chat::keep_note(detail, note.chars().take(2_000).collect());
+                            }
+                        }
                         self.answer(id, approved, "phone");
                     }
                 }
@@ -1322,8 +1350,19 @@ impl Desktop {
             }
             sender.deliver(&serde_json::json!({ "type": "activityUpdate", "requestId": request_id, "state": activity.end() })).await;
         });
+        let mut body = message.request;
+        if let Some(mode) = body
+            .as_object_mut()
+            .and_then(|body| body.remove("permissionMode"))
+        {
+            if let Some(mode) = mode.as_str() {
+                if let Err(error) = self.set_permission_mode(mode) {
+                    tracing::warn!("permission mode not saved: {error}");
+                }
+            }
+        }
         let asker = chat::Asker::Phone {
-            request: message.request,
+            request: body,
             forward: Box::new(move |event| {
                 let _ = forward.send(event);
             }),
@@ -1580,16 +1619,35 @@ impl Desktop {
     }
 
     /// Full access: whether the person turned it on for this computer.
+    pub fn permission_mode(&self) -> &'static str {
+        wiqo_ops::permission_mode()
+    }
+
+    /// The window's and a paired phone's choice of how much asks first.
+    pub fn set_permission_mode(&self, mode: &str) -> Result<()> {
+        let mode = if matches!(mode, "auto" | "full") {
+            mode
+        } else {
+            "ask"
+        };
+        self.runtime.engine.settings().update(|data| {
+            data.full_access = mode != "ask";
+            data.permission_mode = Some(mode.to_string());
+        })?;
+        wiqo_ops::set_permission_mode(mode);
+        Ok(())
+    }
+
     pub fn full_access(&self) -> bool {
         self.runtime.engine.settings().snapshot().full_access
     }
 
     /// Turned on or off here, the only place it can be turned on. It takes effect for the next step.
     pub fn set_full_access(&self, on: bool) -> Result<bool> {
-        self.runtime
-            .engine
-            .settings()
-            .update(|data| data.full_access = on)?;
+        self.runtime.engine.settings().update(|data| {
+            data.full_access = on;
+            data.permission_mode = Some(if on { "auto" } else { "ask" }.to_string());
+        })?;
         wiqo_ops::set_full_access(on);
         Ok(on)
     }
@@ -2006,7 +2064,13 @@ impl Desktop {
                         name: claim.phone.name.clone(),
                         platform: claim.phone.platform.clone(),
                         token: claim.pairing_token.clone(),
-                        e2e: claim.phone_key.as_deref().and_then(|key| wiqo_contract::e2e::shared_key(&offer.e2e_secret, key, &offer.session_id)),
+                        e2e: claim.phone_key.as_deref().and_then(|key| {
+                            wiqo_contract::e2e::shared_key(
+                                &offer.e2e_secret,
+                                key,
+                                &offer.session_id,
+                            )
+                        }),
                     };
                     self.runtime.phones.add(phone)?;
                     self.runtime.credentials.set(Credentials {

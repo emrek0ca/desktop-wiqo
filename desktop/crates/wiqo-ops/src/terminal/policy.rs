@@ -2,7 +2,7 @@
 //! a path may point, and the credentials masked before output leaves the computer.
 
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -44,15 +44,35 @@ fn forbidden() -> &'static [Regex] {
     })
 }
 
-/// The person turned on full access for this computer: the terminal runs what they would run themselves, and only what nothing can undo is refused.
-static FULL_ACCESS: AtomicBool = AtomicBool::new(false);
+/// What the person chose for this computer: 0 "ask" (Manuel: every job asks), 1 "auto" (Otomatik: most runs, sends and removals still ask),
+/// 2 "full" (Tam erişim: nothing asks). In "auto" and "full" the terminal runs what they would run themselves, and only what nothing can undo is
+/// refused.
+static MODE: AtomicU8 = AtomicU8::new(0);
 
+pub fn set_permission_mode(mode: &str) {
+    let mode = match mode {
+        "full" => 2,
+        "auto" => 1,
+        _ => 0,
+    };
+    MODE.store(mode, Ordering::Relaxed);
+}
+
+pub fn permission_mode() -> &'static str {
+    match MODE.load(Ordering::Relaxed) {
+        2 => "full",
+        1 => "auto",
+        _ => "ask",
+    }
+}
+
+/// The older on/off switch: on is "auto".
 pub fn set_full_access(on: bool) {
-    FULL_ACCESS.store(on, Ordering::Relaxed);
+    set_permission_mode(if on { "auto" } else { "ask" });
 }
 
 pub fn full_access() -> bool {
-    FULL_ACCESS.load(Ordering::Relaxed)
+    MODE.load(Ordering::Relaxed) > 0
 }
 
 /// What stays refused under full access: a disk or its boot, a whole drive or the home folder, the keychain, a fork bomb, shutting the computer down

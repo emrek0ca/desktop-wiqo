@@ -8,12 +8,13 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, WAIT_TIMEOUT};
 use windows_sys::Win32::Security::Authorization::ConvertStringSidToSidW;
 use windows_sys::Win32::Security::{
-    DuplicateTokenEx, GetLengthSid, SecurityImpersonation, SetTokenInformation, TokenIntegrityLevel, TokenPrimary, PSID, SID_AND_ATTRIBUTES,
-    TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+    DuplicateTokenEx, GetLengthSid, SecurityImpersonation, SetTokenInformation,
+    TokenIntegrityLevel, TokenPrimary, PSID, SID_AND_ATTRIBUTES, TOKEN_ADJUST_DEFAULT,
+    TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateProcessAsUserW, GetCurrentProcess, GetExitCodeProcess, OpenProcessToken, TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW,
-    PROCESS_INFORMATION, STARTUPINFOW,
+    CreateProcessAsUserW, GetCurrentProcess, GetExitCodeProcess, OpenProcessToken,
+    TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
 };
 
 use super::shell::Snapshot;
@@ -58,7 +59,11 @@ pub(crate) fn run(argv: &[String], directory: &Path, seconds: u64) -> Snapshot {
     let out_path = directory.join("stdout.txt");
     let err_path = directory.join("stderr.txt");
     // cmd only joins the program to its two output files; the code itself is a file, never part of this line.
-    let program = argv.iter().map(|arg| quote(arg)).collect::<Vec<_>>().join(" ");
+    let program = argv
+        .iter()
+        .map(|arg| quote(arg))
+        .collect::<Vec<_>>()
+        .join(" ");
     let line = format!(
         "cmd.exe /d /s /c \"{program} > {} 2> {}\"",
         quote(&out_path.to_string_lossy()),
@@ -69,11 +74,23 @@ pub(crate) fn run(argv: &[String], directory: &Path, seconds: u64) -> Snapshot {
 
     unsafe {
         let mut token: HANDLE = std::ptr::null_mut();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT | TOKEN_ASSIGN_PRIMARY, &mut token) == 0 {
+        if OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT | TOKEN_ASSIGN_PRIMARY,
+            &mut token,
+        ) == 0
+        {
             return failed("Kod izole ortamda başlatılamadı.", started);
         }
         let mut low: HANDLE = std::ptr::null_mut();
-        let duplicated = DuplicateTokenEx(token, 0, std::ptr::null(), SecurityImpersonation, TokenPrimary, &mut low);
+        let duplicated = DuplicateTokenEx(
+            token,
+            0,
+            std::ptr::null(),
+            SecurityImpersonation,
+            TokenPrimary,
+            &mut low,
+        );
         CloseHandle(token);
         if duplicated == 0 {
             return failed("Kod izole ortamda başlatılamadı.", started);
@@ -84,9 +101,19 @@ pub(crate) fn run(argv: &[String], directory: &Path, seconds: u64) -> Snapshot {
             CloseHandle(low);
             return failed("Kod izole ortamda başlatılamadı.", started);
         }
-        let label = TOKEN_MANDATORY_LABEL { Label: SID_AND_ATTRIBUTES { Sid: sid, Attributes: SE_GROUP_INTEGRITY } };
+        let label = TOKEN_MANDATORY_LABEL {
+            Label: SID_AND_ATTRIBUTES {
+                Sid: sid,
+                Attributes: SE_GROUP_INTEGRITY,
+            },
+        };
         let size = std::mem::size_of::<TOKEN_MANDATORY_LABEL>() as u32 + GetLengthSid(sid);
-        let lowered = SetTokenInformation(low, TokenIntegrityLevel, &label as *const _ as *const _, size);
+        let lowered = SetTokenInformation(
+            low,
+            TokenIntegrityLevel,
+            &label as *const _ as *const _,
+            size,
+        );
         LocalFree(sid as _);
         if lowered == 0 {
             CloseHandle(low);
@@ -122,7 +149,11 @@ pub(crate) fn run(argv: &[String], directory: &Path, seconds: u64) -> Snapshot {
         GetExitCodeProcess(info.hProcess, &mut code);
         CloseHandle(info.hThread);
         CloseHandle(info.hProcess);
-        let read = |path: &Path| std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).to_string()).unwrap_or_default();
+        let read = |path: &Path| {
+            std::fs::read(path)
+                .map(|bytes| String::from_utf8_lossy(&bytes).to_string())
+                .unwrap_or_default()
+        };
         let (stdout, stderr) = (read(&out_path), read(&err_path));
         Snapshot {
             stdout_bytes: stdout.len() as u64,

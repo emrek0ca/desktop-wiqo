@@ -302,7 +302,12 @@ async fn reset_password(
 fn notify(handle: AppHandle, title: String, body: String) {
     use tauri_plugin_notification::NotificationExt;
     let body: String = body.chars().take(240).collect();
-    let _ = handle.notification().builder().title(title).body(body).show();
+    let _ = handle
+        .notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show();
 }
 
 #[tauri::command]
@@ -776,6 +781,16 @@ async fn record_to_skill(
 #[tauri::command]
 fn screen_memory(app: State<'_, App>) -> serde_json::Value {
     app.desktop.screen_memory()
+}
+
+#[tauri::command]
+fn permission_mode(app: State<'_, App>) -> &'static str {
+    app.desktop.permission_mode()
+}
+
+#[tauri::command]
+fn set_permission_mode(app: State<'_, App>, mode: String) -> Reply<()> {
+    app.desktop.set_permission_mode(&mode).map_err(text)
 }
 
 #[tauri::command]
@@ -1330,6 +1345,8 @@ fn main() {
             set_screen_memory,
             full_access,
             set_full_access,
+            permission_mode,
+            set_permission_mode,
             model_sharing,
             set_model_sharing,
             phone_sessions,

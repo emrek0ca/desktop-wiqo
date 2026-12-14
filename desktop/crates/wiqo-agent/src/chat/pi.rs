@@ -18,7 +18,11 @@ pub(super) struct Pi {
 
 /// `WIQO_PI`, else the program shipped next to Wiqo.
 fn locate() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "wiqo-pi.exe" } else { "wiqo-pi" };
+    let name = if cfg!(windows) {
+        "wiqo-pi.exe"
+    } else {
+        "wiqo-pi"
+    };
     let beside = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join(name)));
@@ -41,8 +45,14 @@ impl Pi {
         #[cfg(windows)]
         command.creation_flags(0x0800_0000);
         let mut child = command.spawn()?;
-        let input = child.stdin.take().ok_or_else(|| anyhow!("wiqo-pi girişi yok"))?;
-        let output = child.stdout.take().ok_or_else(|| anyhow!("wiqo-pi çıkışı yok"))?;
+        let input = child
+            .stdin
+            .take()
+            .ok_or_else(|| anyhow!("wiqo-pi girişi yok"))?;
+        let output = child
+            .stdout
+            .take()
+            .ok_or_else(|| anyhow!("wiqo-pi çıkışı yok"))?;
         Ok(Pi {
             child,
             input,

@@ -43,7 +43,46 @@ const PC_NOTES: &str = "EKRAN VE SİSTEM ARAÇLARI (dosya, komut, kurulum, kod, 
 /// What the model is told about the stand-ins the vault puts in place of private values (vault.rs).
 const PRIVATE_NOTE: &str = "Gizlilik: ⟦EPOSTA_1⟧, ⟦TELEFON_2⟧, ⟦IBAN_1⟧, ⟦SIFRE_1⟧ gibi değerler kullanıcının özel verileridir, gerçekleri sana gösterilmez. Tahmin etme; gerektiğinde araç argümanına ve cevabına aynen (köşeli işaretleriyle) yaz, gerçek değeri bu bilgisayar koyar.";
 
+/// A command that takes something away.
+fn removes(command: &str) -> bool {
+    command
+        .split(|c: char| c.is_whitespace() || ";&|(".contains(c))
+        .any(|word| {
+            matches!(
+                word,
+                "rm" | "rmdir"
+                    | "unlink"
+                    | "trash"
+                    | "sudo"
+                    | "-delete"
+                    | "kill"
+                    | "pkill"
+                    | "killall"
+                    | "Remove-Item"
+            )
+        })
+}
+
+/// The tools with the sentence each changing one carries for the person who is asked, and the tool that asks them.
 fn tools() -> Value {
+    let mut tools = listed_tools();
+    if let Some(list) = tools.as_array_mut() {
+        for tool in list.iter_mut() {
+            let name = tool["function"]["name"].as_str().unwrap_or("");
+            if matches!(
+                name,
+                "shell" | "write_file" | "edit_file" | "apply_patch" | "read_file"
+            ) {
+                tool["function"]["parameters"]["properties"]["reason"] = json!({ "type": "string", "description": "Bu adım ne için: izin sorulursa kullanıcının okuyacağı tek kısa cümle" });
+            }
+        }
+        list.push(json!({ "type": "function", "function": { "name": "ask_user", "description": "Kullanıcıya telefonunda bir soru sorar ve yanıtını bekler. Yalnız iş onun bir seçimi ya da bilgisi olmadan sürdürülemiyorsa kullan; izin istemek için değil (izin kendiliğinden sorulur).",
+            "parameters": { "type": "object", "properties": { "question": { "type": "string" } }, "required": ["question"] } } }));
+    }
+    tools
+}
+
+fn listed_tools() -> Value {
     json!([
         { "type": "function", "function": { "name": "shell", "description": "Bu bilgisayarda kabuk komutu çalıştırır (macOS zsh, Windows PowerShell). Oturum sürer: cd ve export bir sonraki komutta da geçerli; workdir yoksa son klasörde (ilk komutta ev klasöründe). Komut en çok timeout_seconds (varsayılan 20) beklenir: o sürede biterse sonucu döner; bitmezse öldürülmez, arkada sürer ve o ana kadarki çıktıyla job_id döner (job wait ile izle). Başarısız komutta exitCode, hatanın son satırları ve varsa hint gelir.",
             "parameters": { "type": "object", "properties": {
@@ -173,10 +212,10 @@ fn environment() -> String {
         "windows" => "Windows (Windows PowerShell 5.1: && ve || YOK; sıralı adımda `a; if ($?) { b }` yaz, dosyaya yazarken -Encoding utf8 ver)".to_string(),
         other => other.to_string(),
     };
-    let access = if wiqo_ops::full_access() {
-        "Tam yetki açık: komutlar ve dosya değişiklikleri sorulmadan çalışır."
-    } else {
-        "Sorarak modu: değiştiren her komut ve dosya yazımı kullanıcıya sorulur; reddedilirse başka yol öner."
+    let access = match wiqo_ops::permission_mode() {
+        "full" => "Tam erişim: hiçbir adım için izin sorulmaz.",
+        "auto" => "Otomatik: çoğu adım sorulmadan çalışır; gönderme ve silme kullanıcıya sorulur.",
+        _ => "Manuel: her adım kullanıcıya sorulur; reddedilirse yazdığını dikkate al ve başka yol öner. Az ve anlamlı adımlarla ilerle.",
     };
     format!(
         "ORTAM\n- İşletim sistemi: {os}\n- Ev klasörü: ~\n- {access}\n- Komut satırı araçları: {}\n\n{NOTES}",
@@ -621,6 +660,7 @@ fn private_model_result(name: &str, pc_tools: &[String]) -> bool {
             | "undo"
             | "search"
             | "project_notes"
+            | "ask_user"
             | "repo_map"
             | "repo_find"
             | "browser_check"
@@ -1556,7 +1596,6 @@ async fn run_stoppable(
 }
 
 impl Work {
-
     fn pending_jobs(&self) -> Vec<String> {
         self.jobs
             .iter()
@@ -1601,7 +1640,8 @@ impl Work {
         }
         let checks = self.ledger.checks_summary();
         let verified = if checks.is_empty() {
-            self.ledger.verified_inspection(!asks_for_inspection(&self.goal))
+            self.ledger
+                .verified_inspection(!asks_for_inspection(&self.goal))
         } else {
             checks.iter().all(|(_, passed)| *passed)
         };
@@ -2209,7 +2249,7 @@ impl Chat {
         let kind = text_of(&step["type"]);
         let summary = text_of(&step["summary"]);
         // The same questions a chat turn's step is asked with: a change, a send, anything that removes.
-        let asked = needs_yes(&step);
+        let asked = needs_yes(&step) || wiqo_ops::permission_mode() == "ask";
         if asked {
             match approve(kind.clone(), with_facts(&step, with_preview(engine, &step, &summary))).await {
                 Decision::Yes => {}
@@ -2228,7 +2268,11 @@ impl Chat {
         };
         // A press that cannot be taken back is asked by the computer itself, with its own sentence; the rest of the step then runs carrying that yes.
         if result["errorCode"] == "DESKTOP_APPROVAL_REQUIRED" {
-            match approve(kind.clone(), text_of(&result["error"])).await {
+            match if wiqo_ops::permission_mode() == "full" {
+                Decision::Yes
+            } else {
+                approve(kind.clone(), text_of(&result["error"])).await
+            } {
                 Decision::Yes => {
                     let mut approved = rest_after_yes(&step, &result);
                     approved["id"] = json!(Uuid::new_v4().to_string());
@@ -2382,7 +2426,11 @@ impl Chat {
         } else {
             self.pc_tools(token, &run_id, &device).await
         };
-        tracing::info!(run = run_id.as_str(), ms = began.elapsed().as_millis() as u64, "local agent: tools described");
+        tracing::info!(
+            run = run_id.as_str(),
+            ms = began.elapsed().as_millis() as u64,
+            "local agent: tools described"
+        );
         let names: Vec<String> = extra
             .iter()
             .filter_map(|tool| tool["function"]["name"].as_str().map(str::to_string))
@@ -2444,21 +2492,17 @@ impl Chat {
         work.messages.push(json!({ "role": "system", "content": format!("{}\n\n{}{notes}\n\n{PRIVATE_NOTE}\n\n{}", handoff.instructions, environment(), clock_line()) }));
         if let Some(saved) = prior.filter(|_| resumes) {
             // Old output and summaries had the earlier run's permission, if any.
-            work.messages.extend(
-                repair(saved.messages)
-                    .into_iter()
-                    .map(|mut message| {
-                        if message["role"] != "user"
-                            || !message["content"]
-                                .as_str()
-                                .is_some_and(|content| content == saved.goal)
-                        {
-                            message["content"] =
-                                json!("Önceki çalışma içeriği yerel görev kaydında.");
-                        }
-                        message
-                    }),
-            );
+            work.messages
+                .extend(repair(saved.messages).into_iter().map(|mut message| {
+                    if message["role"] != "user"
+                        || !message["content"]
+                            .as_str()
+                            .is_some_and(|content| content == saved.goal)
+                    {
+                        message["content"] = json!("Önceki çalışma içeriği yerel görev kaydında.");
+                    }
+                    message
+                }));
             work.plan = saved.plan;
             work.decisions = saved.decisions;
             work.log = saved.log;
@@ -2493,7 +2537,8 @@ impl Chat {
         } else {
             format!("{text}\n\n{goal}")
         };
-        work.messages.push(json!({ "role": "user", "content": asked }));
+        work.messages
+            .push(json!({ "role": "user", "content": asked }));
         emit(json!({ "type": "reset" }));
 
         let (steps, received) = tokio::sync::mpsc::unbounded_channel::<Value>();
@@ -2653,7 +2698,9 @@ impl Chat {
         let began = Instant::now();
         let mut asked_at = Instant::now();
         let think = |id: usize, label: &str, state: &str| {
-            say(json!({ "type": "activity", "activity": { "id": format!("local-think-{id}"), "phase": "plan", "label": label, "state": state } }))
+            say(
+                json!({ "type": "activity", "activity": { "id": format!("local-think-{id}"), "phase": "plan", "label": label, "state": state } }),
+            )
         };
         loop {
             let event = tokio::select! {
@@ -2680,9 +2727,19 @@ impl Chat {
                         think(thinking, "Sonuca bakıyor", "done");
                     }
                     thinking += 1;
-                    think(thinking, if thinking == 1 { "Düşünüyor" } else { "Sonuca bakıyor" }, "running");
+                    think(
+                        thinking,
+                        if thinking == 1 {
+                            "Düşünüyor"
+                        } else {
+                            "Sonuca bakıyor"
+                        },
+                        "running",
+                    );
                     let bearer = self.token().unwrap_or_else(|_| token.to_string());
-                    let _ = pi.send(&json!({ "type": "token", "id": event["id"], "token": bearer })).await;
+                    let _ = pi
+                        .send(&json!({ "type": "token", "id": event["id"], "token": bearer }))
+                        .await;
                     asked_at = Instant::now();
                 }
                 "waiting" => think(thinking, &text_of(&event["text"]), "running"),
@@ -2691,17 +2748,31 @@ impl Chat {
                 "message" => {
                     let message = event["message"].clone();
                     if message["role"] == "assistant" {
-                        tracing::info!(run = run_id, call = thinking, ms = asked_at.elapsed().as_millis() as u64, "local agent: model answered");
+                        tracing::info!(
+                            run = run_id,
+                            call = thinking,
+                            ms = asked_at.elapsed().as_millis() as u64,
+                            "local agent: model answered"
+                        );
                         think(thinking, "Düşündü", "done");
                         // What the model says before it acts is the thinking of the work: a line of the task's timeline. The streamed words were taken back by `reset`.
-                        let note = text_of(&message["content"]).split_whitespace().collect::<Vec<_>>().join(" ");
-                        if !note.is_empty() && message["tool_calls"].as_array().is_some_and(|calls| !calls.is_empty()) {
+                        let note = text_of(&message["content"])
+                            .split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        if !note.is_empty()
+                            && message["tool_calls"]
+                                .as_array()
+                                .is_some_and(|calls| !calls.is_empty())
+                        {
                             note_id += 1;
                             work.decisions.push(note.chars().take(140).collect());
                             if work.decisions.len() > 12 {
                                 work.decisions.remove(0);
                             }
-                            say(json!({ "type": "activity", "activity": { "id": format!("local-note-{note_id}"), "phase": "plan", "label": note.chars().take(180).collect::<String>(), "state": "done", "persona": "developer" } }));
+                            say(
+                                json!({ "type": "activity", "activity": { "id": format!("local-note-{note_id}"), "phase": "plan", "label": note.chars().take(180).collect::<String>(), "state": "done", "persona": "developer" } }),
+                            );
                         }
                         if message["tool_calls"].as_array().is_none_or(Vec::is_empty) {
                             continue;
@@ -2718,9 +2789,22 @@ impl Chat {
                     let args = event["arguments"].clone();
                     let tool_started = Instant::now();
                     let answer = if event["helper"] == true {
-                        self.helper_call(run_id, token, &name, &args, work.model_sharing == Some(true)).await
+                        self.helper_call(
+                            run_id,
+                            token,
+                            &name,
+                            &args,
+                            work.model_sharing == Some(true),
+                        )
+                        .await
                     } else {
-                        match self.run_call(engine, run_id, checkpoint, work, token, approve, stop, say, &name, &args).await {
+                        match self
+                            .run_call(
+                                engine, run_id, checkpoint, work, token, approve, stop, say, &name,
+                                &args,
+                            )
+                            .await
+                        {
                             Ok(answer) => answer,
                             Err(result) => {
                                 pi.kill().await;
@@ -2728,29 +2812,50 @@ impl Chat {
                             }
                         }
                     };
-                    tracing::info!(run = run_id, tool = name.as_str(), ms = tool_started.elapsed().as_millis() as u64, "local agent: tool ran");
+                    tracing::info!(
+                        run = run_id,
+                        tool = name.as_str(),
+                        ms = tool_started.elapsed().as_millis() as u64,
+                        "local agent: tool ran"
+                    );
                     let _ = pi.send(&json!({ "type": "answer", "id": event["id"], "content": answer.0, "isError": !answer.1 })).await;
                 }
                 "end" => {
-                    tracing::info!(run = run_id, calls = thinking, ms = began.elapsed().as_millis() as u64, state = event["state"].as_str().unwrap_or(""), "local agent: run ended");
+                    tracing::info!(
+                        run = run_id,
+                        calls = thinking,
+                        ms = began.elapsed().as_millis() as u64,
+                        state = event["state"].as_str().unwrap_or(""),
+                        "local agent: run ended"
+                    );
                     let reply = text_of(&event["reply"]);
                     let reason = text_of(&event["reason"]);
                     return match event["state"].as_str() {
                         Some("done") => {
                             // Dev servers this run started: stopped now, or left running because the person asked to run it (and the answer says which).
-                            let content = format!("{reply}{}", self.release_servers(engine, work).await);
+                            let content =
+                                format!("{reply}{}", self.release_servers(engine, work).await);
                             // What was changed and what really checked it, from the tool results: the model's own words cannot mark the work verified.
                             let content = work.with_verification(content);
                             let open = plan_open(&work.plan);
                             if open.is_empty() {
                                 work.completion(content)
                             } else {
-                                work.completion(format!("{content}\n\nPlanda açık kalan adımlar:\n{}", open.iter().map(|title| format!("- {title}")).collect::<Vec<_>>().join("\n")))
+                                work.completion(format!(
+                                    "{content}\n\nPlanda açık kalan adımlar:\n{}",
+                                    open.iter()
+                                        .map(|title| format!("- {title}"))
+                                        .collect::<Vec<_>>()
+                                        .join("\n")
+                                ))
                             }
                         }
                         Some("cancelled") => {
                             self.cancel_jobs(engine, &work.pending_jobs()).await;
-                            WorkResult::stopped(Cancelled, format!("Durduruldu. {}", work.done_so_far()))
+                            WorkResult::stopped(
+                                Cancelled,
+                                format!("Durduruldu. {}", work.done_so_far()),
+                            )
                         }
                         state => {
                             self.release_servers(engine, work).await;
@@ -2765,7 +2870,14 @@ impl Chat {
 
     /// A call of the side worker (delegate) that Pi runs in its own short loop: reading and research only, and what it reads of this computer reaches the
     /// model as a receipt unless the person shares local output.
-    async fn helper_call(&self, run_id: &str, token: &str, name: &str, args: &Value, share_local: bool) -> (String, bool) {
+    async fn helper_call(
+        &self,
+        run_id: &str,
+        token: &str,
+        name: &str,
+        args: &Value,
+        share_local: bool,
+    ) -> (String, bool) {
         let outcome = match name {
             "web" => self.web_tool(run_id, token, args).await,
             "repo_find" => self.repo_find_tool(args).await,
@@ -2801,20 +2913,48 @@ impl Chat {
         let args = work.vault.open_value(model_args);
         if name == "plan" {
             let Some(steps) = args["steps"].as_array().filter(|steps| !steps.is_empty()) else {
-                return Ok((json!({ "status": "failed", "message": "steps gerekli: [{title, status}]." }).to_string(), false));
+                return Ok((
+                    json!({ "status": "failed", "message": "steps gerekli: [{title, status}]." })
+                        .to_string(),
+                    false,
+                ));
             };
-            let message = self.update_plan(engine, checkpoint, work, steps, approve, stop).await;
-            let done = work.plan.iter().filter(|step| matches!(step["status"].as_str(), Some("done" | "dropped"))).count();
-            let now = work.plan.iter().find(|step| step["status"] == "doing").or_else(|| work.plan.iter().find(|step| step["status"] == "pending")).map(|step| text_of(&step["title"]));
+            let message = self
+                .update_plan(engine, checkpoint, work, steps, approve, stop)
+                .await;
+            let done = work
+                .plan
+                .iter()
+                .filter(|step| matches!(step["status"].as_str(), Some("done" | "dropped")))
+                .count();
+            let now = work
+                .plan
+                .iter()
+                .find(|step| step["status"] == "doing")
+                .or_else(|| work.plan.iter().find(|step| step["status"] == "pending"))
+                .map(|step| text_of(&step["title"]));
             let words = match now {
-                Some(now) => format!("Plan {done}/{}: {}", work.plan.len(), now.chars().take(90).collect::<String>()),
+                Some(now) => format!(
+                    "Plan {done}/{}: {}",
+                    work.plan.len(),
+                    now.chars().take(90).collect::<String>()
+                ),
                 None => format!("Plan {done}/{} tamam", work.plan.len()),
             };
-            say(json!({ "type": "activity", "activity": { "id": "local-plan", "phase": "plan", "label": words, "state": if done == work.plan.len() { "done" } else { "running" } } }));
+            say(
+                json!({ "type": "activity", "activity": { "id": "local-plan", "phase": "plan", "label": words, "state": if done == work.plan.len() { "done" } else { "running" } } }),
+            );
             if checkpoint.save(work, true).is_err() {
-                return Err(WorkResult::stopped(Unknown, "Plan denetiminin yerel kaydı yazılamadı.".into()));
+                return Err(WorkResult::stopped(
+                    Unknown,
+                    "Plan denetiminin yerel kaydı yazılamadı.".into(),
+                ));
             }
-            return Ok((json!({ "status": "completed", "message": message, "plan": plan_text(&work.plan) }).to_string(), true));
+            return Ok((
+                json!({ "status": "completed", "message": message, "plan": plan_text(&work.plan) })
+                    .to_string(),
+                true,
+            ));
         }
         let words = label(&name, &args);
         let step_uuid = Uuid::new_v4();
@@ -2823,15 +2963,31 @@ impl Chat {
         let told_args = &args;
         let touched = super::progress::touched(file_targets(&name, told_args));
         let started = Instant::now();
-        say(super::progress::running(&step_id, &words, &name, told_args, &mut |text: &str| work.vault.seal(text)));
+        say(super::progress::running(
+            &step_id,
+            &words,
+            &name,
+            told_args,
+            &mut |text: &str| work.vault.seal(text),
+        ));
         let effectful = effectful_tool(&name, &args, &work.pc.names);
         if effectful && work.read_only {
-            say(super::progress::planned(&json!({ "id": step_uuid, "summary": "Kullanıcıdan devam bekleniyor" }), "blocked", None, None));
-            return Err(WorkResult::stopped(Paused, "Devam etmek için yerel bir değişiklik gerekiyor. Görevi açıp devam edebilirsin.".into()));
+            say(super::progress::planned(
+                &json!({ "id": step_uuid, "summary": "Kullanıcıdan devam bekleniyor" }),
+                "blocked",
+                None,
+                None,
+            ));
+            return Err(WorkResult::stopped(
+                Paused,
+                "Devam etmek için yerel bir değişiklik gerekiyor. Görevi açıp devam edebilirsin."
+                    .into(),
+            ));
         }
         let may_run = if effectful && work.uncertain && !stop.is_asked() {
             let permission = approve("terminal-recovery".into(), format!("Önceki çalışmada bir işlemin sonucu bilinmiyor. Mevcut durumu doğruladıysan bu adımı ve görevin devamını onaylıyor musun?\n{words}"));
-            let decision = tokio::select! { choice = permission => choice, _ = stop.asked() => Decision::No };
+            let decision =
+                tokio::select! { choice = permission => choice, _ = stop.asked() => Decision::No };
             if matches!(decision, Decision::Yes) {
                 work.uncertain = false;
                 true
@@ -2845,19 +3001,44 @@ impl Chat {
             work.in_flight = true;
             if checkpoint.save(work, true).is_err() {
                 work.in_flight = false;
-                return Err(WorkResult::stopped(Paused, "Yerel görev kaydı yazılamadı. Adım çalıştırılmadı.".into()));
+                return Err(WorkResult::stopped(
+                    Paused,
+                    "Yerel görev kaydı yazılamadı. Adım çalıştırılmadı.".into(),
+                ));
             }
         }
         let mut outcome = if stop.is_asked() {
             refused("Kullanıcı durdurdu; çalıştırılmadı.")
         } else if !may_run {
             refused("Sonucu belirsiz önceki çalışmanın ardından bu adım için onay alınamadı.")
-        } else if name == "job" && args["action"] != "list" && !work.jobs.iter().any(|job| args["job_id"] == job.id) && !work.plan.iter().any(|step| args["job_id"] == step["checkJob"]) {
+        } else if name == "job"
+            && args["action"] != "list"
+            && !work.jobs.iter().any(|job| args["job_id"] == job.id)
+            && !work
+                .plan
+                .iter()
+                .any(|step| args["job_id"] == step["checkJob"])
+        {
             refused("Bu terminal işi mevcut göreve ait değil.")
-        } else if let Some(job) = (name == "shell").then(|| running_server(&work.reach.servers, &args)).flatten() {
+        } else if let Some(job) = (name == "shell")
+            .then(|| running_server(&work.reach.servers, &args))
+            .flatten()
+        {
             refused(&format!("Bu klasörde bu çalışmada başlattığın bir sunucu zaten çalışıyor (job_id {job}). Yenisini başlatma: job status ile durumuna ve adresine bak; yeniden başlatman gerekiyorsa önce job cancel ile durdur."))
         } else if work.pc.names.contains(&name) {
-            self.pc_tool(engine, run_id, token, &mut work.pc, &mut work.sent, &name, model_args, &work.vault, approve, stop).await
+            self.pc_tool(
+                engine,
+                run_id,
+                token,
+                &mut work.pc,
+                &mut work.sent,
+                &name,
+                model_args,
+                &work.vault,
+                approve,
+                stop,
+            )
+            .await
         } else {
             match name.as_str() {
                 "web" => self.web_tool(run_id, token, model_args).await,
@@ -2866,7 +3047,11 @@ impl Chat {
                 "repo_map" => repo_map_tool(&args).await,
                 "repo_find" => self.repo_find_tool(&args).await,
                 "api" | "accounts" => {
-                    let args = if work.model_sharing == Some(true) { &args } else { model_args };
+                    let args = if work.model_sharing == Some(true) {
+                        &args
+                    } else {
+                        model_args
+                    };
                     if name == "api" {
                         self.api_tool(run_id, token, args, approve).await
                     } else {
@@ -2876,7 +3061,15 @@ impl Chat {
                 _ => {
                     // A command that runs for a while shows what it has printed so far on the task (its operation keeps that by the step's id): the same step, told
                     // again with the end of its output, about once a second while it changes.
-                    let call = self.local_tool(engine, &name, &args, &mut work.reach, approve, stop, step_uuid);
+                    let call = self.local_tool(
+                        engine,
+                        &name,
+                        &args,
+                        &mut work.reach,
+                        approve,
+                        stop,
+                        step_uuid,
+                    );
                     tokio::pin!(call);
                     let mut shown = 0usize;
                     loop {
@@ -2903,7 +3096,12 @@ impl Chat {
             let (text, exit) = super::progress::printed(&outcome.output);
             if exit.is_none_or(|code| code != 0) {
                 if let Some(errors) = super::digest::errors_of(&text) {
-                    work.last_errors = errors.lines().skip(1).take(3).map(|line| line.trim().trim_start_matches("- ").to_string()).collect();
+                    work.last_errors = errors
+                        .lines()
+                        .skip(1)
+                        .take(3)
+                        .map(|line| line.trim().trim_start_matches("- ").to_string())
+                        .collect();
                     outcome.output = format!("{errors}\n\n{}", outcome.output);
                 }
             }
@@ -2912,17 +3110,43 @@ impl Chat {
             if let Some(app) = denied_app(&text_of(&told_args["command"]), &outcome.output) {
                 // macOS refused the script: the permission is asked for right here (its own dialog on this computer, or the Settings page when it was refused
                 // before), so the person taps once on the computer instead of finding a page in System Settings. A dialog waits for its answer two minutes at most.
-                say(json!({ "type": "activity", "activity": { "id": "local-permission", "phase": "tool", "label": format!("macOS izni isteniyor: {}", if app.is_empty() { "uygulama" } else { app.as_str() }), "state": "running" } }));
+                say(
+                    json!({ "type": "activity", "activity": { "id": "local-permission", "phase": "tool", "label": format!("macOS izni isteniyor: {}", if app.is_empty() { "uygulama" } else { app.as_str() }), "state": "running" } }),
+                );
                 let asked = app.clone();
-                let answer = tokio::time::timeout(Duration::from_secs(120), tokio::task::spawn_blocking(move || crate::permissions::ask_automation_for(&asked))).await;
-                let answer = answer.ok().and_then(Result::ok).unwrap_or(crate::permissions::AutomationAnswer::Unknown);
-                say(json!({ "type": "activity", "activity": { "id": "local-permission", "phase": "tool", "label": "macOS izni soruldu", "state": "done" } }));
-                outcome.output = format!("{}\n\n{}", outcome.output, automation_note(&app, &answer));
+                let answer = tokio::time::timeout(
+                    Duration::from_secs(120),
+                    tokio::task::spawn_blocking(move || {
+                        crate::permissions::ask_automation_for(&asked)
+                    }),
+                )
+                .await;
+                let answer = answer
+                    .ok()
+                    .and_then(Result::ok)
+                    .unwrap_or(crate::permissions::AutomationAnswer::Unknown);
+                say(
+                    json!({ "type": "activity", "activity": { "id": "local-permission", "phase": "tool", "label": "macOS izni soruldu", "state": "done" } }),
+                );
+                outcome.output =
+                    format!("{}\n\n{}", outcome.output, automation_note(&app, &answer));
             }
         }
-        work.ledger.record(&name, &args, outcome.ok, &outcome.output, outcome.job.as_deref());
-        let inspection = matches!(name.as_str(), "read_file" | "search" | "repo_find" | "repo_map" | "shell");
-        work.ledger.record_inspection(effectful, inspection.then_some(outcome.ok && outcome.job.is_none()));
+        work.ledger.record(
+            &name,
+            &args,
+            outcome.ok,
+            &outcome.output,
+            outcome.job.as_deref(),
+        );
+        let inspection = matches!(
+            name.as_str(),
+            "read_file" | "search" | "repo_find" | "repo_map" | "shell"
+        );
+        work.ledger.record_inspection(
+            effectful,
+            inspection.then_some(outcome.ok && outcome.job.is_none()),
+        );
         if outcome.ok {
             let did = match name.as_str() {
                 "read_file" => Some("okundu"),
@@ -2947,7 +3171,9 @@ impl Chat {
         if outcome.ok && matches!(name.as_str(), "write_file" | "edit_file" | "apply_patch") {
             for path in file_targets(&name, told_args) {
                 let checked = path.clone();
-                if let Ok(Some(error)) = tokio::task::spawn_blocking(move || super::syntax::error_of(&checked)).await {
+                if let Ok(Some(error)) =
+                    tokio::task::spawn_blocking(move || super::syntax::error_of(&checked)).await
+                {
                     outcome.output = format!("{}\n\nSÖZDİZİMİ HATASI ({}):\n{error}\nDosya bu hâliyle çalışmaz: önce bunu düzelt, sonra devam et.", outcome.output, path.display());
                     work.ledger.syntax_failed(&path.to_string_lossy());
                 }
@@ -2964,7 +3190,9 @@ impl Chat {
         if let Some(root) = touched_folder(&name, &args).and_then(|folder| project_root(&folder)) {
             if !work.reach.briefed.contains(&root) {
                 work.reach.briefed.push(root.clone());
-                let notes = self.notes_file(&root).and_then(|file| std::fs::read_to_string(file).ok());
+                let notes = self
+                    .notes_file(&root)
+                    .and_then(|file| std::fs::read_to_string(file).ok());
                 let data = self.file.parent().map(Path::to_path_buf);
                 let brief = tokio::task::spawn_blocking(move || {
                     let remembered = data
@@ -2983,40 +3211,89 @@ impl Chat {
         if let Some(job) = outcome.job.as_ref().filter(|_| name == "shell") {
             let server = starts_server(&text_of(&told_args["command"]));
             if server && !work.reach.servers.iter().any(|(_, known)| known == job) {
-                work.reach.servers.push((text_of(&told_args["workdir"]), job.clone()));
+                work.reach
+                    .servers
+                    .push((text_of(&told_args["workdir"]), job.clone()));
             }
             if !work.jobs.iter().any(|known| known.id == *job) {
-                work.jobs.push(TrackedJob { id: job.clone(), step_id: step_id.clone(), server });
+                work.jobs.push(TrackedJob {
+                    id: job.clone(),
+                    step_id: step_id.clone(),
+                    server,
+                });
             }
             say(super::progress::background_started(&step_id));
         } else {
-            if name == "job" && matches!(told_args["action"].as_str(), Some("wait" | "status" | "cancel")) {
+            if name == "job"
+                && matches!(
+                    told_args["action"].as_str(),
+                    Some("wait" | "status" | "cancel")
+                )
+            {
                 let job_id = text_of(&told_args["job_id"]);
                 let receipt: Value = serde_json::from_str(&outcome.output).unwrap_or_default();
                 if let Some(position) = work.jobs.iter().position(|known| known.id == job_id) {
                     let state = receipt["jobState"].as_str();
-                    if matches!(state, Some("completed" | "failed" | "cancelled" | "unknown"))
-                        || matches!(receipt["errorCode"].as_str(), Some("TERMINAL_JOB_NOT_FOUND" | "TERMINAL_JOB_UNKNOWN"))
-                    {
+                    if matches!(
+                        state,
+                        Some("completed" | "failed" | "cancelled" | "unknown")
+                    ) || matches!(
+                        receipt["errorCode"].as_str(),
+                        Some("TERMINAL_JOB_NOT_FOUND" | "TERMINAL_JOB_UNKNOWN")
+                    ) {
                         let job = work.jobs.remove(position);
                         work.reach.servers.retain(|(_, known)| known != &job_id);
                         let success = state == Some("completed") && receipt["exitCode"] == 0;
-                        let uncertain = !matches!(state, Some("completed" | "failed" | "cancelled"));
+                        let uncertain =
+                            !matches!(state, Some("completed" | "failed" | "cancelled"));
                         work.uncertain |= uncertain || state == Some("cancelled") && !job.server;
-                        say(super::progress::background_finished(&job.step_id, success, uncertain, receipt["exitCode"].as_i64()));
+                        say(super::progress::background_finished(
+                            &job.step_id,
+                            success,
+                            uncertain,
+                            receipt["exitCode"].as_i64(),
+                        ));
                     }
                 }
             }
-            say(super::progress::finished(&step_id, &words, &name, told_args, outcome.ok, &outcome.brief, &printed, started.elapsed().as_millis(), &touched, &mut |text: &str| work.vault.seal(text)));
+            say(super::progress::finished(
+                &step_id,
+                &words,
+                &name,
+                told_args,
+                outcome.ok,
+                &outcome.brief,
+                &printed,
+                started.elapsed().as_millis(),
+                &touched,
+                &mut |text: &str| work.vault.seal(text),
+            ));
         }
-        work.log.push(format!("{} {words}{}", if outcome.ok { "✓" } else { "✗" }, if outcome.ok { String::new() } else { format!(" ({})", outcome.brief) }));
+        work.log.push(format!(
+            "{} {words}{}",
+            if outcome.ok { "✓" } else { "✗" },
+            if outcome.ok {
+                String::new()
+            } else {
+                format!(" ({})", outcome.brief)
+            }
+        ));
         let receipt: Value = serde_json::from_str(&outcome.output).unwrap_or_default();
         if effectful && may_run {
             work.in_flight = false;
-            work.uncertain |= receipt["sideEffectUncertain"] == true || receipt["status"] == "unknown" || stop.is_asked();
+            work.uncertain |= receipt["sideEffectUncertain"] == true
+                || receipt["status"] == "unknown"
+                || stop.is_asked();
         }
         let private = private_model_result(&name, &work.pc.names);
-        if private && work.model_sharing.is_none() && !work.read_only && !work.reach.untrusted && !stop.is_asked() && outcome.ok && !outcome.output.is_empty() {
+        if private
+            && work.model_sharing.is_none()
+            && !work.read_only
+            && !work.reach.untrusted
+            && !stop.is_asked()
+            && outcome.ok
+            && !outcome.output.is_empty()
+        {
             let permission = approve("local_context_share".into(),
                 "Wiqo bu bilgisayarda çalışırken komutların ve okuduğu dosyaların çıktısını model hizmetine gönderebilsin mi? Bu bir kez sorulur; Ayarlar › Model paylaşımı'ndan değiştirebilirsin. Hayır dersen işler yalnızca işlem özetleriyle (ve hata satırlarıyla) sürer.".into());
             let decision = tokio::select! {
@@ -3027,7 +3304,9 @@ impl Chat {
             work.model_sharing = Some(shared);
             // An unanswered card (it expired, or the run was stopped) is not a choice: the next run asks again.
             if !matches!(decision, Decision::TimedOut) {
-                let _ = engine.settings().update(|data| data.model_sharing = Some(shared));
+                let _ = engine
+                    .settings()
+                    .update(|data| data.model_sharing = Some(shared));
             }
         }
         let model_output = if private && work.model_sharing != Some(true) {
@@ -3448,7 +3727,11 @@ impl Chat {
                     return refused("Hesap isteği onaydan sonra da onay bekliyor; gönderilmedi.");
                 }
                 let question = format!("{}\n{}", text_of(&ask["title"]), text_of(&ask["summary"]));
-                match approve("terminal".into(), question).await {
+                match if wiqo_ops::permission_mode() == "full" {
+                    Decision::Yes
+                } else {
+                    approve("terminal".into(), question).await
+                } {
                     Decision::Yes => {
                         confirmed = true;
                         continue;
@@ -3610,7 +3893,38 @@ impl Chat {
         if let Some(problem) = reach.stale(name, args) {
             return refused(&problem);
         }
+        // Wiqo's own question to the person, answered in the same window approvals are.
+        if name == "ask_user" {
+            let question = text_of(&args["question"])
+                .trim()
+                .chars()
+                .take(600)
+                .collect::<String>();
+            if question.is_empty() {
+                return refused("question gerekli.");
+            }
+            let decision = tokio::select! {
+                answer = approve("question".into(), question.clone()) => answer,
+                _ = stop.asked() => Decision::No,
+            };
+            let note = super::take_note(&question);
+            let answer = match decision {
+                Decision::TimedOut => {
+                    return refused("Kullanıcı yanıtlamadı; soruyu cevabında yaz ve bekle.")
+                }
+                Decision::Yes => note.unwrap_or_else(|| "Evet".into()),
+                Decision::No => note.unwrap_or_else(|| "Hayır".into()),
+            };
+            return ToolOutcome {
+                ok: true,
+                output: json!({ "status": "completed", "answer": answer }).to_string(),
+                brief: answer.chars().take(160).collect(),
+                job: None,
+            };
+        }
+        let mode = wiqo_ops::permission_mode();
         let full = wiqo_ops::full_access() && !reach.untrusted;
+        let mut risky = false;
         let mut outward = false;
         let (value, changes, question) = match name {
             "shell" => {
@@ -3629,7 +3943,9 @@ impl Chat {
                 }
                 outward = reaches_out(&command);
                 let reads = wiqo_ops::is_read_only(&command);
-                let mut value = json!({ "action": "run", "command": command, "mode": if full || !reads { "full" } else { "read" } });
+                risky = !reads && (outward || removes(&command));
+                // In "ask" mode every command was said yes to before it runs.
+                let mut value = json!({ "action": "run", "command": command, "mode": if full || !reads || mode == "ask" { "full" } else { "read" } });
                 if let Some(workdir) = args["workdir"].as_str().filter(|dir| !dir.trim().is_empty()) {
                     value["workingDirectory"] = json!(workdir);
                 }
@@ -3782,19 +4098,46 @@ impl Chat {
                     || (cfg!(windows) && stays_in_folder(&text_of(&args["command"])))));
         let covered =
             !reach.untrusted && name != "job" && confined && reach.allowed.iter().any(covers);
-        if changes && !full && !covered {
+        // Manuel asks for every job; Otomatik for what sends or removes; Tam erişim for nothing. Content from outside (untrusted) still asks before a change.
+        let asks = match mode {
+            "ask" => true,
+            "full" => changes && reach.untrusted,
+            _ => (changes && !full && !covered) || (risky && full),
+        };
+        if asks {
+            let question = match name {
+                "read_file" => format!("Dosya okunsun mu?\n{}", text_of(&args["path"])),
+                "search" => format!(
+                    "Dosyalarda arama yapılsın mı?\n{}",
+                    text_of(&args["pattern"])
+                ),
+                _ if question.is_empty() => format!("Bu adım çalıştırılsın mı?\n{name}"),
+                _ => question,
+            };
+            let why = text_of(&args["reason"])
+                .trim()
+                .chars()
+                .take(240)
+                .collect::<String>();
+            let question = if why.is_empty() {
+                question
+            } else {
+                format!("Neden: {why}\n\n{question}")
+            };
+            let scope_allowed = mode != "ask" && !risky;
             let scope = folder
                 .as_deref()
                 .and_then(allowable)
-                .filter(|_| name != "job" && confined && !reach.untrusted);
+                .filter(|_| scope_allowed && name != "job" && confined && !reach.untrusted);
             let question = match &scope {
                 Some(scope) => format!("{question}\n\nOnaylarsan {} içindeki değişiklikler {TRUST_DAYS} gün boyunca yeniden sorulmaz (ağa gönderen ve başka programları etkileyen komutlar yine sorulur).", scope.display()),
                 None => question,
             };
             let decision = tokio::select! {
-                answer = approve("terminal".into(), question) => answer,
+                answer = approve("terminal".into(), question.clone()) => answer,
                 _ = stop.asked() => Decision::No,
             };
+            let note = super::take_note(&question);
             match decision {
                 Decision::Yes => {
                     if let Some(scope) = &scope {
@@ -3802,7 +4145,10 @@ impl Chat {
                     }
                     reach.allowed.extend(scope);
                 }
-                Decision::No => return refused("Kullanıcı onay vermedi; çalıştırılmadı. Başka bir yol öner ya da ne yapmak istediğini sor."),
+                Decision::No => return refused(&match note {
+                    Some(note) => format!("Kullanıcı onay vermedi ve şunu yazdı: {note}"),
+                    None => "Kullanıcı onay vermedi; çalıştırılmadı. Başka bir yol öner ya da ne yapmak istediğini sor.".to_string(),
+                }),
                 Decision::TimedOut => return refused("Onay zamanında gelmedi; çalıştırılmadı."),
             }
         }

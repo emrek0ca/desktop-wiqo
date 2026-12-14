@@ -119,8 +119,12 @@ async fn run(session: RemoteSession) -> anyhow::Result<()> {
     let writer = tokio::spawn(async move {
         while let Some(message) = queue.recv().await {
             let message = match (seal_key, message) {
-                (Some(key), Message::Binary(bytes)) => Message::binary([b"E".as_slice(), &wiqo_contract::e2e::seal(&key, &bytes)].concat()),
-                (Some(key), Message::Text(text)) => Message::text(wiqo_contract::e2e::seal_text(&key, text.as_str())),
+                (Some(key), Message::Binary(bytes)) => Message::binary(
+                    [b"E".as_slice(), &wiqo_contract::e2e::seal(&key, &bytes)].concat(),
+                ),
+                (Some(key), Message::Text(text)) => {
+                    Message::text(wiqo_contract::e2e::seal_text(&key, text.as_str()))
+                }
                 (_, message) => message,
             };
             if sink.send(message).await.is_err() {
@@ -147,9 +151,17 @@ async fn run(session: RemoteSession) -> anyhow::Result<()> {
         tokio::spawn(async move {
             while let Ok(event) = moves.recv().await {
                 let (screen_width, screen_height) = remote::display_size();
-                let at = |value: Option<f64>, size: f64| value.filter(|_| size > 0.0).map(|point| (point / size).clamp(0.0, 1.0));
+                let at = |value: Option<f64>, size: f64| {
+                    value
+                        .filter(|_| size > 0.0)
+                        .map(|point| (point / size).clamp(0.0, 1.0))
+                };
                 let line = json!({ "t": "cursor", "x": at(event.x, screen_width), "y": at(event.y, screen_height), "a": event.action, "l": event.label });
-                if outgoing.send(Message::text(line.to_string())).await.is_err() {
+                if outgoing
+                    .send(Message::text(line.to_string()))
+                    .await
+                    .is_err()
+                {
                     break;
                 }
             }
