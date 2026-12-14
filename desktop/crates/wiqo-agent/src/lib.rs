@@ -98,9 +98,15 @@ fn session_rows(
         .filter_map(|item| {
             let id = item["id"].as_str()?;
             let lower = id.to_ascii_lowercase();
-            if lower.starts_with("agent-")
-                || (lower.starts_with("pc-") && !lower.starts_with(&format!("pc-{device}-")))
-            {
+            // Only this computer's desktop chats: the phone's main chats have their own list, and another computer's chats are its own.
+            let named = lower.starts_with(&format!("pc-{device}-"));
+            let ours = named
+                || (item["source"] == "desktop"
+                    && !lower.starts_with("pc-")
+                    && item["deviceId"]
+                        .as_str()
+                        .is_none_or(|owner| owner.eq_ignore_ascii_case(device)));
+            if lower.starts_with("agent-") || !ours {
                 return None;
             }
             let (running, waiting) = state(id);
@@ -2048,7 +2054,9 @@ mod tests {
     #[test]
     fn the_phone_gets_this_computers_chats_with_the_busy_ones_first() {
         let listed = serde_json::json!({ "conversations": [
-            { "id": "a", "title": "Eski" }, { "id": "agent-dm-4", "title": "Ajan" },
+            { "id": "a", "title": "Eski", "source": "desktop", "deviceId": "ME" }, { "id": "agent-dm-4", "title": "Ajan", "source": "desktop" },
+            { "id": "m", "title": "Mobil", "source": "mobile" }, { "id": "u", "title": "Belirsiz" },
+            { "id": "o", "title": "Başka bilgisayarın", "source": "desktop", "deviceId": "other" },
             { "id": "pc-other-00000000-0000-4000-8000-000000000001", "title": "Başka PC" },
             { "id": "pc-me-00000000-0000-4000-8000-000000000002", "title": "Bu PC" },
         ] });
