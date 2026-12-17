@@ -21,7 +21,9 @@ use crate::Event;
 
 mod digest;
 mod discover;
+mod calls;
 mod discover_media;
+mod guards;
 mod ledger;
 mod local;
 mod memory;

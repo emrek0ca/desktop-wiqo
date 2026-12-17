@@ -29,7 +29,7 @@ use wiqo_core::wire::{timestamp, CommandResult, CommandStatus, WireError};
 
 pub use edit::undo_recorded;
 pub use policy::{
-    changes_nothing, full_access, is_forbidden, is_read_only, permission_mode, redact_secrets,
+    changes_nothing, contains_secret, full_access, is_forbidden, is_read_only, permission_mode, redact_secrets,
     set_full_access, set_permission_mode,
 };
 use policy::{READ_WITHOUT_GRANT_ID, SCRATCH_FOLDER};

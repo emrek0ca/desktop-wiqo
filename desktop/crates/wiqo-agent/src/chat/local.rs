@@ -174,7 +174,7 @@ fn listed_tools() -> Value {
                 }, "required": ["task"] } },
                 "background": { "type": "boolean", "description": "Beklemeden devam et" }
             }, "required": ["tasks"] } } },
-        { "type": "function", "function": { "name": "make_site", "description": "İşletme, tanıtım ve açılış sayfası sitesini TEK adımda kurar: sen içeriği (tarif) yazarsın, Wiqo hazır ve test edilmiş bileşenlerle (menü, butonlar, kartlar, galeri, fiyat, SSS, form, animasyon, fotoğraflar, mobil uyum) index.html ve dosyalarını yazar. Böyle bir sitede HTML/CSS'i elle yazma, bunu kullan. İSTİSNA: kullanıcı özgün ya da bambaşka bir tasarım istiyorsa veya örnek görsel verdiyse bunu kullanma, kodu kendin yaz; sonra gerekiyorsa edit_file ile rötuş yap. Birden çok site istenirse aynı yanıtta birden çok make_site çağır. Uygulama, panel, oyun için değil.\nrecipe: {name, tagline, sector, city?, theme: light|dark|cupcake|emerald|corporate|retro|cyberpunk|valentine|garden|forest|aqua|lofi|pastel|black|luxury|dracula|cmyk|autumn|business|lemonade|night|coffee|winter|dim|nord|sunset|caramellatte|abyss|silk, fonts?: {heading,body: Google Fonts adı}, accent?: \"#rrggbb\", contact: {phone?, whatsapp?, email?, address?, instagram?, hours?: [{days,time}]}, photos: [3-5 İngilizce fotoğraf araması], sections: [7-10 bölüm, hero ile başla, contact ile bitir]}. Bölümler: {type:hero,variant:full|split,eyebrow?,title,text} {type:features,title,items:[{title,text,icon?: check|star|clock|heart|phone|pin|shield|sparkles|truck|leaf|cup|scissors|tool|home|users|calendar|gift|dumbbell|scale|utensils|camera|car|brush|school|paw|flower|baby|bed|briefcase|zap|drop|music|laptop|hammer|key}]} {type:stats,items:[{value:sayı,suffix?,label}]} {type:gallery,title} {type:menu,title,groups:[{name,items:[{name,note?,price}]}]} {type:pricing,title,plans:[{name,price,period?,features:[],featured?}]} {type:steps,title,items:[{title,text}]} {type:testimonials,title,items:[{text,name,role?}]} {type:team,title,items:[{name,role,text?}]} {type:faq,title,items:[{q,a}]} {type:cta,title,text,button} {type:contact,title,form:iletisim|randevu|siparis,fields?:[{name,label,type,required?}]} {type:custom,title?,html,css?,js?}. İçerik işletmeye özgü ve gerçekçi olsun (lorem yok); verilmeyen telefon ve adresi uydurma.",
+        { "type": "function", "function": { "name": "make_site", "description": "İşletme, tanıtım ve açılış sayfası sitesini TEK adımda kurar: sen içeriği (tarif) yazarsın, Wiqo hazır ve test edilmiş bileşenlerle (menü, butonlar, kartlar, galeri, fiyat, SSS, form, animasyon, fotoğraflar, mobil uyum) index.html ve dosyalarını yazar. Böyle bir sitede HTML/CSS'i elle yazma, bunu kullan. İSTİSNA: kullanıcı özgün ya da bambaşka bir tasarım istiyorsa veya örnek görsel verdiyse bunu kullanma, kodu kendin yaz; sonra gerekiyorsa edit_file ile rötuş yap. Birden çok site istenirse aynı yanıtta birden çok make_site çağır. Uygulama, panel, oyun için değil.\nrecipe: {name, tagline, sector, city?, theme: light|dark|cupcake|emerald|corporate|retro|cyberpunk|valentine|garden|forest|aqua|lofi|pastel|black|luxury|dracula|cmyk|autumn|business|lemonade|night|coffee|winter|dim|nord|sunset|caramellatte|abyss|silk, fonts?: {heading,body: Google Fonts adı}, accent?: \"#rrggbb\", contact: {phone?, whatsapp?, email?, address?, instagram?, hours?: [{days,time}]}, photos: [3-5 İngilizce fotoğraf araması], design?: {radius?: 0-40 px, spacing?: compact|balanced|airy, palette?: {bg?,surface?,fg?,border?: \"#rrggbb\"}, css?: site geneli CSS (en çok 12k; markanın tipografisi, yerleşimi, hareketi)}, sections: [7-10 bölüm, hero ile başla, contact ile bitir]}. design markanın kendi görünüşüdür: hazır bileşenler aynı kalır, site her markada başka görünür; okunmayacak bir yazı rengi uygulanmaz. Bölümler: {type:hero,variant:full|split,eyebrow?,title,text} {type:features,title,items:[{title,text,icon?: check|star|clock|heart|phone|pin|shield|sparkles|truck|leaf|cup|scissors|tool|home|users|calendar|gift|dumbbell|scale|utensils|camera|car|brush|school|paw|flower|baby|bed|briefcase|zap|drop|music|laptop|hammer|key}]} {type:stats,items:[{value:sayı,suffix?,label}]} {type:gallery,title} {type:menu,title,groups:[{name,items:[{name,note?,price}]}]} {type:pricing,title,plans:[{name,price,period?,features:[],featured?}]} {type:steps,title,items:[{title,text}]} {type:testimonials,title,items:[{text,name,role?}]} {type:team,title,items:[{name,role,text?}]} {type:faq,title,items:[{q,a}]} {type:cta,title,text,button} {type:contact,title,form:iletisim|randevu|siparis,fields?:[{name,label,type,required?}]} {type:custom,title?,html,css?,js?}. İçerik işletmeye özgü ve gerçekçi olsun (lorem yok); verilmeyen telefon ve adresi uydurma.",
             "parameters": { "type": "object", "properties": {
                 "folder": { "type": "string", "description": "Sitenin yazılacağı klasörün tam yolu, ör. ~/Desktop/kafe-sitesi" },
                 "recipe": { "type": "object" }
@@ -894,6 +894,12 @@ struct Reach {
     seen_output: std::collections::HashMap<String, (u64, u64)>,
     /// Jobs this run started (id, command, last known status), for `job list`.
     jobs: Vec<(String, String, String)>,
+    /// How many times each call (tool and arguments, guards::call_key) failed in a row: a third try of the same failing call is refused.
+    failures: std::collections::HashMap<u64, u32>,
+    /// Why the next change must be asked whatever the mode (a git command that writes history, a package the check did not pass): taken by it.
+    forced: Option<String>,
+    /// This run's id, for the server's checks that belong to it (`/agent/packages`).
+    run_id: String,
 }
 
 fn fingerprint(path: &Path) -> Option<u64> {
@@ -2535,6 +2541,7 @@ impl Chat {
             // Project folders the person said yes for in an earlier run (within TRUST_DAYS) are not asked again; a Mission's run starts with none.
             reach: Reach {
                 untrusted,
+                run_id: run_id.clone(),
                 allowed: if untrusted {
                     Vec::new()
                 } else {
@@ -3680,25 +3687,30 @@ impl Chat {
     }
 
     /// A web search or one page, through the server's web layer.
+    /// The server's verdicts on these packages (`/agent/packages`, contracts/agent-tools/calls.json); None when it could not be asked.
+    async fn check_packages(&self, run_id: &str, installs: &[super::guards::Install]) -> Option<Value> {
+        let body = super::guards::packages_body(run_id, installs);
+        if body["packages"].as_array().is_none_or(Vec::is_empty) {
+            return Some(json!({ "packages": [] }));
+        }
+        let response = self
+            .http
+            .post(format!("{}/agent/packages", self.server))
+            .bearer_auth(self.token().ok()?)
+            .timeout(Duration::from_secs(20))
+            .json(&body)
+            .send()
+            .await
+            .ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        response.json::<Value>().await.ok()
+    }
+
     async fn web_tool(&self, run_id: &str, token: &str, args: &Value) -> ToolOutcome {
-        let (query, url) = (text_of(&args["query"]), text_of(&args["url"]));
-        let package = text_of(&args["package"]);
-        let body = match (
-            query.trim().is_empty(),
-            url.trim().is_empty(),
-            package.trim().is_empty(),
-        ) {
-            (false, true, true) => {
-                let mut body = json!({ "runId": run_id, "query": query.trim() });
-                let source = text_of(&args["source"]);
-                if !source.is_empty() {
-                    body["source"] = json!(source);
-                }
-                body
-            }
-            (true, false, true) => json!({ "runId": run_id, "url": url.trim() }),
-            (true, true, false) => json!({ "runId": run_id, "package": package.trim() }),
-            _ => return refused("query, url ya da package ver (yalnız biri)."),
+        let Some(body) = super::calls::web_body(run_id, args) else {
+            return refused("query, url ya da package ver (yalnız biri).");
         };
         let bearer = self.token().unwrap_or_else(|_| token.to_string());
         let asked = self
@@ -3757,7 +3769,7 @@ impl Chat {
             .post(format!("{}/agent/site", self.server))
             .bearer_auth(bearer)
             .timeout(Duration::from_secs(90))
-            .json(&json!({ "runId": run_id, "recipe": args["recipe"] }))
+            .json(&super::calls::site_body(run_id, args))
             .send()
             .await;
         let Ok(response) = asked else {
@@ -3852,7 +3864,7 @@ impl Chat {
             }
         }
         let bearer = self.token().unwrap_or_else(|_| token.to_string());
-        let body = json!({ "runId": run_id, "args": args, "confirmed": writes });
+        let body = super::calls::args_body(run_id, args, writes);
         let asked = self
             .http
             .post(format!("{}/agent/api", self.server))
@@ -3906,7 +3918,7 @@ impl Chat {
         let bearer = self.token().unwrap_or_else(|_| token.to_string());
         let mut confirmed = false;
         for _ in 0..2 {
-            let body = json!({ "runId": run_id, "args": args, "confirmed": confirmed });
+            let body = super::calls::args_body(run_id, args, confirmed);
             let asked = self
                 .http
                 .post(format!("{}/agent/accounts", self.server))
@@ -4101,6 +4113,15 @@ impl Chat {
         if let Some(problem) = reach.stale(name, args) {
             return refused(&problem);
         }
+        // The rules that are not left to the model's words (guards.rs).
+        if let Some(problem) = super::guards::secret_in_change(name, args) {
+            return refused(&problem);
+        }
+        let call_key = super::guards::call_key(name, args);
+        if !matches!(name, "job" | "ask_user") && reach.failures.get(&call_key).copied().unwrap_or(0) >= 2 {
+            return refused("REPEATED_FAILURE: bu çağrı aynı biçimde iki kez başarısız oldu; üçüncü kez çalıştırılmadı. Hatanın nedenini araştır (çıktıyı oku, web'de ara) ve farklı bir yol dene.");
+        }
+        let mut forced = reach.forced.take();
         // Wiqo's own question to the person, answered in the same window approvals are.
         if name == "ask_user" {
             let question = text_of(&args["question"])
@@ -4150,6 +4171,24 @@ impl Chat {
                     }
                 }
                 outward = reaches_out(&command);
+                if let Some(what) = super::guards::git_history(&command) {
+                    let line = format!("Git geçmişini değiştirir ({what}).");
+                    forced = Some(forced.map_or(line.clone(), |before| format!("{before}\n{line}")));
+                }
+                // Packages an install names are looked up by this app (registry and OSV, through the server): a missing or malicious one is not
+                // installed, a doubtful one or one that could not be checked is asked with the reasons, whatever the mode.
+                let installs = super::guards::install_targets(&command);
+                if !installs.is_empty() {
+                    let answer = self.check_packages(&reach.run_id, &installs).await;
+                    match super::guards::package_gate(&installs, answer.as_ref()) {
+                        super::guards::Gate::Run => {}
+                        super::guards::Gate::Refuse(why) => return refused(&why),
+                        super::guards::Gate::Ask(why) => {
+                            let line = format!("Paket denetimi:\n{why}");
+                            forced = Some(forced.map_or(line.clone(), |before| format!("{before}\n{line}")));
+                        }
+                    }
+                }
                 let reads = wiqo_ops::is_read_only(&command);
                 risky = !reads && (outward || removes(&command));
                 // In "ask" mode every command was said yes to before it runs.
@@ -4307,11 +4346,12 @@ impl Chat {
         let covered =
             !reach.untrusted && name != "job" && confined && reach.allowed.iter().any(covers);
         // Manuel asks for every job; Otomatik for what sends or removes; Tam erişim for nothing. Content from outside (untrusted) still asks before a change.
-        let asks = match mode {
-            "ask" => true,
-            "full" => changes && reach.untrusted,
-            _ => (changes && !full && !covered) || (risky && full),
-        };
+        let asks = forced.is_some()
+            || match mode {
+                "ask" => true,
+                "full" => changes && reach.untrusted,
+                _ => (changes && !full && !covered) || (risky && full),
+            };
         if asks {
             let question = match name {
                 "read_file" => format!("Dosya okunsun mu?\n{}", text_of(&args["path"])),
@@ -4332,7 +4372,12 @@ impl Chat {
             } else {
                 format!("Neden: {why}\n\n{question}")
             };
-            let scope_allowed = mode != "ask" && !risky;
+            // A question forced by a guard names why, and its yes covers only this call.
+            let question = match &forced {
+                Some(reason) => format!("{reason}\n\n{question}"),
+                None => question,
+            };
+            let scope_allowed = mode != "ask" && !risky && forced.is_none();
             let scope = folder
                 .as_deref()
                 .and_then(allowable)
@@ -4414,6 +4459,9 @@ impl Chat {
         let ok = result["status"] == "completed";
         if ok {
             reach.note(name, args, changes);
+            reach.failures.remove(&call_key);
+        } else if result["status"] == "failed" {
+            *reach.failures.entry(call_key).or_insert(0) += 1;
         }
         let mut shown = json!({ "status": result["status"], "message": format!("{}{checkpoint_note}", text_of(&result["message"])) });
         if let Some(code) = result["errorCode"].as_str() {

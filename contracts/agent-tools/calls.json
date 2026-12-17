@@ -1,0 +1,63 @@
+{
+  "about": "What the desktop's agent sends to the server's /agent tools and what comes back. The same file is in desktop-wiqo and backend-wiqo (contracts/agent-tools/calls.json); each side tests its own code against it: the server that every request parses and every invalid one is refused, the desktop that it builds these requests from these tool arguments and reads these answers.",
+  "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b",
+  "calls": [
+    {
+      "tool": "web", "path": "/agent/web",
+      "examples": [
+        { "toolArgs": { "query": "vite proxy websocket", "source": "github" }, "request": { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "query": "vite proxy websocket", "source": "github" } },
+        { "toolArgs": { "url": "https://vitejs.dev/config/" }, "request": { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "url": "https://vitejs.dev/config/" } },
+        { "toolArgs": { "package": "dayjs" }, "request": { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "package": "dayjs" } }
+      ],
+      "invalid": [
+        { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "query": "a", "url": "https://example.org/" },
+        { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b" },
+        { "runId": "not-a-uuid", "query": "vite" }
+      ],
+      "response": { "text": "dayjs@1.11.13 - lisans MIT" }
+    },
+    {
+      "tool": "make_site", "path": "/agent/site",
+      "examples": [
+        { "toolArgs": { "folder": "~/Desktop/kafe", "recipe": { "name": "Kahve Durağı", "theme": "autumn", "design": { "radius": 4, "spacing": "airy" }, "sections": [{ "type": "hero", "title": "Taze kahve", "text": "Moda'da." }, { "type": "contact", "title": "İletişim" }] } },
+          "request": { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "recipe": { "name": "Kahve Durağı", "theme": "autumn", "design": { "radius": 4, "spacing": "airy" }, "sections": [{ "type": "hero", "title": "Taze kahve", "text": "Moda'da." }, { "type": "contact", "title": "İletişim" }] } } }
+      ],
+      "invalid": [ { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b" } ],
+      "response": { "files": { "index.html": "<!doctype html>", "style.css": ":root{}" }, "problems": [] }
+    },
+    {
+      "tool": "packages", "path": "/agent/packages",
+      "examples": [
+        { "command": "npm install dayjs@1.11.13 -D && pip install requests==2.32.3 && cargo add serde",
+          "request": { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "packages": [{ "ecosystem": "npm", "name": "dayjs", "version": "1.11.13" }, { "ecosystem": "pypi", "name": "requests", "version": "2.32.3" }, { "ecosystem": "cargo", "name": "serde" }] } }
+      ],
+      "invalid": [
+        { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "packages": [] },
+        { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "packages": [{ "ecosystem": "gem", "name": "rails" }] }
+      ],
+      "response": { "packages": [
+        { "ecosystem": "npm", "name": "dayjs", "version": "1.11.13", "verdict": "ok", "reasons": [], "license": "MIT" },
+        { "ecosystem": "pypi", "name": "requests", "version": "2.32.3", "verdict": "warn", "reasons": ["2.32.3 sürümünde bilinen açık: GHSA-9hjg-9r4m-mvj7."], "license": "Apache-2.0" },
+        { "ecosystem": "cargo", "name": "serde", "version": null, "verdict": "block", "reasons": ["serde bu adla cargo kaydında yok."], "license": null }
+      ] }
+    },
+    {
+      "tool": "api", "path": "/agent/api",
+      "examples": [
+        { "toolArgs": { "operation": "call", "name": "crm", "method": "GET", "path": "/contacts" }, "confirmed": false,
+          "request": { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "args": { "operation": "call", "name": "crm", "method": "GET", "path": "/contacts" }, "confirmed": false } }
+      ],
+      "invalid": [ { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b" } ],
+      "response": { "text": "200 OK", "ok": true }
+    },
+    {
+      "tool": "accounts", "path": "/agent/accounts",
+      "examples": [
+        { "toolArgs": { "service": "github", "action": "list_repos" }, "confirmed": false,
+          "request": { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "args": { "service": "github", "action": "list_repos" }, "confirmed": false } }
+      ],
+      "invalid": [ { "runId": "6f1c2b9e-3a4d-4e5f-8a7b-1c2d3e4f5a6b", "args": "github" } ],
+      "response": { "text": "3 depo", "ok": true, "needsApproval": { "summary": "Depo oluşturulsun mu?" } }
+    }
+  ]
+}
